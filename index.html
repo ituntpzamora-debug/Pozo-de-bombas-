@@ -589,6 +589,16 @@ a.rail-item{text-decoration:none}
 .notif-det{color:var(--muted)}
 .notif-ft{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--stroke)}
 .notif-ver{color:var(--lime)}
+/* Tarjeta Mantenimiento vehicular: resumen por flota */
+.flotas{display:flex;flex-direction:column;gap:8px;text-align:left}
+.flota-r{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 12px;border-radius:14px;background:var(--inset)}
+.flota-n{display:flex;flex-direction:column;min-width:0}
+.flota-n .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flota-v{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.flota-pct{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.flota-bar{grid-column:1/-1;height:5px;margin-top:2px}
+.chip.bad-c{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);font-weight:600}
+@media(max-width:520px){.flota-r{grid-template-columns:1fr}.flota-v{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -9153,15 +9163,18 @@ window.crearModuloCambios = function (G) {
   const TRABAJOS_GIDS = ['1889260938', '532176875'];
   const TTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }, { id: 'lista', n: '02', t: 'Trabajos y OT' }];
   const TR = window.crearModuloTrabajos ? window.crearModuloTrabajos(G) : null;
-  /* Mantenimiento vehicular: la tarjeta solo muestra la disponibilidad y abre el sistema RODADOS
-     (no se toca). Lee la hoja DISPONIBILIDAD igual que RODADOS: EN RELEVAMIENTO no cuenta;
-     MANTENIMIENTO o FUERA = fuera de uso; ALERTA = en alerta (sigue disponible). */
+  /* Mantenimiento vehicular: la tarjeta solo muestra el resumen de cada flota y abre el sistema
+     RODADOS (no se toca). Cuenta igual que RODADOS:
+     - Flota industrial (hoja DISPONIBILIDAD): EN RELEVAMIENTO no cuenta; MANTENIMIENTO o FUERA =
+       fuera de uso; ALERTA = en alerta (sigue disponible).
+     - Vehículos de uso particular (hoja VEHICULOS PARTICULARES): cuentan los que tienen estado;
+       FUERA = fuera de uso; ALERTA = en alerta; BUENO / DISPONIBLE = disponible.
+     - Flota agrícola: en preparación en RODADOS (todavía sin máquinas cargadas). */
   const RODADOS_URL = CFG.RODADOS_URL || 'https://matiasromero114.github.io/rodados-dashboard/';
   const RODADOS_SHEET = CFG.RODADOS_SHEET || '1QRqhWjayjGiTl0OXDHZNSzpJz4Oa-fXHZq0FFewmx-s';
   const RODADOS_GID = CFG.RODADOS_GID || '1062321742';
-  async function rodadosEnVivo() {
-    const base = 'https://docs.google.com/spreadsheets/d/' + RODADOS_SHEET;
-    const urls = [base + '/export?format=csv&gid=' + RODADOS_GID, base + '/gviz/tq?tqx=out:csv&gid=' + RODADOS_GID];
+  const RODADOS_PART = CFG.RODADOS_PART || 'VEHICULOS PARTICULARES';
+  async function csvRodados(urls) {
     let ultimo;
     for (const u of urls) {
       try {
@@ -9169,28 +9182,59 @@ window.crearModuloCambios = function (G) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const t = await r.text();
         if (/^\s*</.test(t)) throw new Error('la hoja no es pública');
-        const rows = parseCSV(t);
-        let h = rows.findIndex((r) => r.some((c) => /^UNIDAD$/i.test(String(c || '').trim())));
-        if (h < 0) throw new Error('no encontré la columna UNIDAD');
-        const H = rows[h].map((x) => String(x || '').toUpperCase().trim());
-        const col = (n, d) => { const i = H.indexOf(n); return i >= 0 ? i : d; };
-        const iU = col('UNIDAD', 0), iS = col('SECTOR', 2), iE = col('ESTADO', 3);
-        let total = 0, fuera = 0, alerta = 0;
-        for (let i = h + 1; i < rows.length; i++) {
-          const r = rows[i], un = String(r[iU] || '').trim();
-          if (!un || /^UNIDAD$/i.test(un) || !String(r[iS] || '').trim()) continue;
-          const e = String(r[iE] || '').toUpperCase();
-          if (e.includes('RELEV')) continue;
-          total++;
-          if (e.includes('MANTENIMIENTO') || e.includes('FUERA')) fuera++;
-          else if (e.includes('ALERTA')) alerta++;
-        }
-        if (!total) throw new Error('la hoja no tiene unidades');
-        const oper = total - fuera;
-        return { total, oper, fuera, alerta, pct: Math.round((oper / total) * 100), al: new Date().toISOString() };
+        return parseCSV(t);
       } catch (e) { ultimo = e; }
     }
     throw ultimo;
+  }
+  const resumenFlota = (total, fuera, alerta) => total ? { total, fuera, alerta, oper: total - fuera, pct: Math.round(((total - fuera) / total) * 100) } : null;
+  async function flotaIndustrial() {
+    const base = 'https://docs.google.com/spreadsheets/d/' + RODADOS_SHEET;
+    const rows = await csvRodados([base + '/export?format=csv&gid=' + RODADOS_GID, base + '/gviz/tq?tqx=out:csv&gid=' + RODADOS_GID]);
+    const h = rows.findIndex((r) => r.some((c) => /^UNIDAD$/i.test(String(c || '').trim())));
+    if (h < 0) throw new Error('no encontré la columna UNIDAD');
+    const H = rows[h].map((x) => String(x || '').toUpperCase().trim());
+    const col = (n, d) => { const i = H.indexOf(n); return i >= 0 ? i : d; };
+    const iU = col('UNIDAD', 0), iS = col('SECTOR', 2), iE = col('ESTADO', 3);
+    let total = 0, fuera = 0, alerta = 0;
+    for (let i = h + 1; i < rows.length; i++) {
+      const r = rows[i], un = String(r[iU] || '').trim();
+      if (!un || /^UNIDAD$/i.test(un) || !String(r[iS] || '').trim()) continue;
+      const e = String(r[iE] || '').toUpperCase();
+      if (e.includes('RELEV')) continue;
+      total++;
+      if (e.includes('MANTENIMIENTO') || e.includes('FUERA')) fuera++;
+      else if (e.includes('ALERTA')) alerta++;
+    }
+    return resumenFlota(total, fuera, alerta);
+  }
+  async function flotaParticular() {
+    const rows = await csvRodados(['https://docs.google.com/spreadsheets/d/' + RODADOS_SHEET + '/gviz/tq?tqx=out:csv&sheet=' + encodeURIComponent(RODADOS_PART)]);
+    const nz = (t) => String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, '');
+    const h = rows.findIndex((r) => r.some((c) => nz(c) === 'PATENTE'));
+    if (h < 0) throw new Error('no encontré la hoja ' + RODADOS_PART);   // si la hoja no existe, Google devuelve otra
+    const H = rows[h].map(nz);
+    const iP = H.indexOf('PATENTE'), iS = H.findIndex((x) => x.startsWith('ESTADO'));
+    let total = 0, fuera = 0, alerta = 0, n = 0;
+    rows.slice(h + 1).forEach((r) => {
+      if (!nz(r[iP])) return;
+      n++;
+      const e = iS >= 0 ? String(r[iS] || '').trim().toUpperCase() : '';
+      const st = !e || e === '?' ? '' : e.includes('FUERA') ? 'bad' : e.includes('ALERTA') ? 'alert' : (e.includes('BUEN') || e.includes('DISPON')) ? 'ok' : '';
+      if (!st) return;
+      total++;
+      if (st === 'bad') fuera++; else if (st === 'alert') alerta++;
+    });
+    return Object.assign(resumenFlota(total, fuera, alerta) || { total: 0 }, { vehiculos: n });
+  }
+  async function rodadosEnVivo() {
+    const [a, b] = await Promise.allSettled([flotaIndustrial(), flotaParticular()]);
+    if (a.status === 'rejected' && b.status === 'rejected') throw a.reason;
+    return {
+      ind: a.status === 'fulfilled' ? a.value : null, errInd: a.status === 'rejected' ? String(a.reason.message || a.reason) : '',
+      part: b.status === 'fulfilled' ? b.value : null, errPart: b.status === 'rejected' ? String(b.reason.message || b.reason) : '',
+      al: new Date().toISOString(),
+    };
   }
   /* Registro de cambios: quién modificó qué y cuándo (lo anota el Apps Script en REGISTRO_CAMBIOS). */
   const CB = window.crearModuloCambios ? window.crearModuloCambios(G) : null;
@@ -9379,16 +9423,24 @@ window.crearModuloCambios = function (G) {
         extra=${html`<span class="row" style=${{ gap: 6 }}>${tr.provs.map(([p, r, n]) => html`<span key=${p} class=${'chip prov-' + (r === 'Eléctrico' ? 'el' : r === 'Mecánico' ? 'me' : 'ot')}>${p} · ${r.toLowerCase()} · ${n}</span>`)}</span>`}
         onClick=${() => goMod('trabajos')}/>` : null}
       <${ModCard} c=${c} icon=${I.truck} title=${html`Mantenimiento <span class="grad">vehicular</span>`} glow="var(--amber)" go="Abrir RODADOS ↗"
-        desc="Flota industrial (palas, camiones, autoelevadores, topadora) y flota agrícola. Se abre el sistema RODADOS."
-        stats=${rod && rod.total ? [['Unidades', rod.total], ['Disponibles', rod.oper, 'var(--ok)'], ['Fuera de uso', rod.fuera, 'var(--bad)']] : [['Unidades', '—'], ['Disponibles', '—'], ['Fuera de uso', '—']]}
-        pct=${rod && rod.total ? rod.pct : null}
-        extra=${html`<span class="row" style=${{ gap: 6 }}>
-          ${rod && rod.total ? html`<span class="chip plain">Industrial · ${rod.pct}% · ${rod.oper}/${rod.total}</span>` : null}
-          ${rod && rod.alerta ? html`<span class="chip warn"><i></i>${rod.alerta} en alerta</span>` : null}
-          <span class="chip plain">Agrícola · en preparación</span>
-          ${rod && rod.cargando && !rod.total ? html`<span class="chip plain">Leyendo disponibilidad…</span>` : null}
-          ${rod && rod.error && !rod.total ? html`<span class="chip warn"><i></i>No se pudo leer la disponibilidad</span>` : null}
-        </span>`}
+        desc="Disponibilidad de cada flota: industrial, agrícola y vehículos de uso particular. Se abre el sistema RODADOS."
+        stats=${[]} pct=${null}
+        extra=${html`<div class="flotas">
+          ${[['Flota industrial', 'Palas · camiones · autoelevadores · topadora', rod && rod.ind, rod && rod.errInd, ''],
+             ['Flota agrícola', 'Tractores · implementos', null, '', 'En preparación'],
+             ['Uso particular', 'Camionetas · utilitarios', rod && rod.part && rod.part.total ? rod.part : null, rod && rod.errPart, rod && rod.part && !rod.part.total ? 'Sin estados cargados' : '']]
+            .map(([t, sub, f, err, nota]) => html`<div key=${t} class="flota-r">
+              <div class="flota-n"><b>${t}</b><span class="lbl">${sub}</span></div>
+              ${f ? html`<div class="flota-v">
+                  <span class="flota-pct" style=${{ color: f.pct >= 85 ? 'var(--ok)' : f.pct >= 70 ? 'var(--amber)' : 'var(--bad)' }}>${f.pct}%</span>
+                  <span class="lbl">${f.oper}/${f.total} disp.</span>
+                  ${f.fuera ? html`<span class="chip bad-c">${f.fuera} fuera</span>` : null}
+                  ${f.alerta ? html`<span class="chip warn"><i></i>${f.alerta} alerta</span>` : null}
+                </div>
+                <div class="bar flota-bar"><i style=${{ width: f.pct + '%' }}></i></div>`
+              : html`<div class="flota-v"><span class="lbl">${nota || (err ? 'No se pudo leer' : rod && rod.cargando ? 'Leyendo…' : '—')}</span></div>`}
+            </div>`)}
+        </div>`}
         onClick=${() => window.open(RODADOS_URL, '_blank', 'noopener')}/>
     </div>`;
   }
@@ -9442,7 +9494,7 @@ window.crearModuloCambios = function (G) {
     const trabPedido = useRef(false);
     const [cmb, setCmb] = useState(() => { const c = lsGet('pozos-gmp-cambios'); return c && Array.isArray(c.cambios) ? Object.assign({ src: 'cache' }, c) : { cambios: [], planillas: [], src: '' }; });
     const cmbPedido = useRef(0);
-    const [rod, setRod] = useState(() => lsGet('pozos-gmp-rodados') || null);
+    const [rod, setRod] = useState(() => lsGet('pozos-gmp-rodados2') || null);
     const rodPedido = useRef(0);
     const [prod, setProd] = useState(() => { const c = lsGet('pozos-gmp-produccion'); return c && Array.isArray(c.rows) ? Object.assign({ src: 'cache' }, c) : { rows: window.PRODUCCION_BASE ? window.PRODUCCION_BASE.rows : [], al: window.PRODUCCION_BASE ? window.PRODUCCION_BASE.al : '', src: 'copia' }; });
     const prodPedida = useRef(false);
@@ -9679,7 +9731,7 @@ window.crearModuloCambios = function (G) {
       if (mod === 'inicio' && Date.now() - rodPedido.current > 300000) {
         rodPedido.current = Date.now();
         setRod((r) => Object.assign({}, r || {}, { cargando: true }));
-        rodadosEnVivo().then((r) => { lsSet('pozos-gmp-rodados', r); setRod(r); })
+        rodadosEnVivo().then((r) => { lsSet('pozos-gmp-rodados2', r); setRod(r); })
           .catch((e) => { console.warn('RODADOS:', e); setRod((r) => Object.assign({}, r || {}, { cargando: false, error: String(e.message || e) })); });
       }
       if (CB && Date.now() - cmbPedido.current > 15000) { cmbPedido.current = Date.now(); cargarCambios(); }
