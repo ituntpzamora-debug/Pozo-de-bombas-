@@ -599,7 +599,9 @@ a.rail-item{text-decoration:none}
 .mod-stats .disp{white-space:nowrap;font-size:clamp(22px,2.3vw,30px)!important}
 .chip.bad-c{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);font-weight:600}
 /* Menú: todas las tarjetas del mismo alto; números y barras alineados abajo */
-.mod-pie{margin-top:auto}
+.mod-desc{margin:0 0 16px;line-height:1.5;min-height:3em}
+@media(min-width:900px) and (max-width:1279px){.home-mods .mod-desc{min-height:4.5em}}
+.home-mods .mod-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(20px,2.1vw,27px)}
 @media(min-width:900px){.home-mods{grid-auto-rows:1fr}}
 </style>
 </head>
@@ -9372,7 +9374,7 @@ window.crearModuloCambios = function (G) {
         <span class="mod-go">${go || 'Entrar →'}</span>
       </div>
       <h2 class="mod-t">${title}</h2>
-      <p class="muted" style=${{ margin: '0 0 16px' }}>${desc}</p>
+      <p class="muted mod-desc">${desc}</p>
       <div class="mod-pie">
       ${stats && stats.length ? html`<div class="mod-stats">
         ${stats.map(([l, v, c]) => html`<div key=${l}><div class="lbl">${l}</div><div class="disp" style=${{ fontSize: 30, fontWeight: 600, color: c || 'var(--fg)' }}>${v}</div></div>`)}
