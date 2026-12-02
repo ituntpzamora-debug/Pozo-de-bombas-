@@ -591,14 +591,16 @@ a.rail-item{text-decoration:none}
 .notif-ver{color:var(--lime)}
 /* Tarjeta Mantenimiento vehicular: resumen por flota */
 .flotas{display:flex;flex-direction:column;gap:8px;text-align:left}
-.flota-r{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 12px;border-radius:14px;background:var(--inset)}
-.flota-n{display:flex;flex-direction:column;min-width:0}
-.flota-n .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.flota-v{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.flota-pct{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-.flota-bar{grid-column:1/-1;height:5px;margin-top:2px}
+.flota-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 12px;border-radius:14px;background:var(--inset);border:1px solid var(--stroke)}
+.flota-n{flex:1 0 auto;white-space:nowrap}
+.flota-v{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-left:auto}
+.flota-pct{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:58px;text-align:right}
+.flota-bar{flex:1 0 100%;height:4px}
+.mod-stats .disp{white-space:nowrap;font-size:clamp(22px,2.3vw,30px)!important}
 .chip.bad-c{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);font-weight:600}
-@media(max-width:520px){.flota-r{grid-template-columns:1fr}.flota-v{justify-content:flex-start}}
+/* Menú: todas las tarjetas del mismo alto; números y barras alineados abajo */
+.mod-pie{margin-top:auto}
+@media(min-width:900px){.home-mods{grid-auto-rows:1fr}}
 </style>
 </head>
 <body>
@@ -9371,12 +9373,14 @@ window.crearModuloCambios = function (G) {
       </div>
       <h2 class="mod-t">${title}</h2>
       <p class="muted" style=${{ margin: '0 0 16px' }}>${desc}</p>
-      <div class="mod-stats">
+      <div class="mod-pie">
+      ${stats && stats.length ? html`<div class="mod-stats">
         ${stats.map(([l, v, c]) => html`<div key=${l}><div class="lbl">${l}</div><div class="disp" style=${{ fontSize: 30, fontWeight: 600, color: c || 'var(--fg)' }}>${v}</div></div>`)}
-      </div>
+      </div>` : null}
       ${pct != null ? html`<div class="row between" style=${{ marginTop: 14 }}><span class="lbl">Disponibilidad</span><span class="mono" style=${{ fontWeight: 600 }}>${pct}%</span></div>
       <div class="bar" style=${{ marginTop: 6 }}><i style=${{ width: pct + '%' }}></i></div>` : null}
-      ${extra ? html`<div style=${{ marginTop: 12 }}>${extra}</div>` : null}
+      ${extra ? html`<div style=${{ marginTop: stats && stats.length ? 12 : 0 }}>${extra}</div>` : null}
+      </div>
     </button>`;
   }
 
@@ -9396,7 +9400,7 @@ window.crearModuloCambios = function (G) {
     const bFs = bombas.filter((b) => b.estado === 'Fuera de servicio').length;
     const enProc = mants.filter((m) => m.trabajo === 'En proceso').length;
     const pc = (a, n) => (n ? Math.round((a / n) * 100) : 0);
-    return html`<div class="bento sec">
+    return html`<div class="bento sec home-mods">
       <${ModCard} c=${c} icon=${I.drop} title=${html`Pozos de agua <span class="grad">profunda</span>`} glow="var(--aqua)"
         desc="Estado de cada pozo, niveles y caudal, función, trazabilidad, mapa satelital e informe."
         stats=${[['Pozos', wells.length], ['Operativos', wOp, 'var(--ok)'], ['Fuera de servicio', wFs, 'var(--bad)']]} pct=${pc(wOp, wells.length)}
@@ -9426,16 +9430,16 @@ window.crearModuloCambios = function (G) {
         desc="Disponibilidad de cada flota: industrial, agrícola y vehículos de uso particular. Se abre el sistema RODADOS."
         stats=${[]} pct=${null}
         extra=${html`<div class="flotas">
-          ${[['Flota industrial', 'Palas · camiones · autoelevadores · topadora', rod && rod.ind, rod && rod.errInd, ''],
-             ['Flota agrícola', 'Tractores · implementos', null, '', 'En preparación'],
-             ['Uso particular', 'Camionetas · utilitarios', rod && rod.part && rod.part.total ? rod.part : null, rod && rod.errPart, rod && rod.part && !rod.part.total ? 'Sin estados cargados' : '']]
-            .map(([t, sub, f, err, nota]) => html`<div key=${t} class="flota-r">
-              <div class="flota-n"><b>${t}</b><span class="lbl">${sub}</span></div>
+          ${[['Flota industrial', rod && rod.ind, rod && rod.errInd, ''],
+             ['Flota agrícola', null, '', 'En preparación'],
+             ['Uso particular', rod && rod.part && rod.part.total ? rod.part : null, rod && rod.errPart, rod && rod.part && !rod.part.total ? 'Sin estados cargados' : '']]
+            .map(([t, f, err, nota]) => html`<div key=${t} class="flota-r">
+              <b class="flota-n">${t}</b>
               ${f ? html`<div class="flota-v">
-                  <span class="flota-pct" style=${{ color: f.pct >= 85 ? 'var(--ok)' : f.pct >= 70 ? 'var(--amber)' : 'var(--bad)' }}>${f.pct}%</span>
-                  <span class="lbl">${f.oper}/${f.total} disp.</span>
                   ${f.fuera ? html`<span class="chip bad-c">${f.fuera} fuera</span>` : null}
                   ${f.alerta ? html`<span class="chip warn"><i></i>${f.alerta} alerta</span>` : null}
+                  <span class="lbl">${f.oper}/${f.total}</span>
+                  <span class="flota-pct" style=${{ color: f.pct >= 85 ? 'var(--ok)' : f.pct >= 70 ? 'var(--amber)' : 'var(--bad)' }}>${f.pct}%</span>
                 </div>
                 <div class="bar flota-bar"><i style=${{ width: f.pct + '%' }}></i></div>`
               : html`<div class="flota-v"><span class="lbl">${nota || (err ? 'No se pudo leer' : rod && rod.cargando ? 'Leyendo…' : '—')}</span></div>`}
