@@ -485,6 +485,16 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;mi
 .dias.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,transparent)}
 .dias.na{color:var(--muted)}
 .hbar{display:flex;align-items:center;gap:10px}
+.uni-row{display:flex;align-items:center;gap:12px}.uni-l{width:170px;flex:none;font-size:13px;color:var(--fg)}.uni-v{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;min-width:92px;line-height:1.35}
+.uni-ley{gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--muted)}.uni-ley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.uni-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.uni-t{text-align:left}.uni-bar{gap:10px;flex-wrap:wrap}
+.uni-modal{width:min(620px,100%);max-height:92vh;overflow:auto}
+.uni-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.uni-g .full,.uni-g .fld.full{grid-column:1/-1}
+.uni-nuevo{border:1px dashed var(--aqua);border-radius:14px;padding:12px}.uni-nt{color:var(--aqua);font-size:12.5px;font-weight:600;margin-bottom:8px}
+.uni-chk{display:flex;gap:8px;align-items:center;font-size:13px}
+@media(min-width:760px){.filters.uni-f{grid-template-columns:2fr 1fr 1fr 1fr}}
+@media(max-width:600px){.uni-g{grid-template-columns:1fr}.uni-l{width:110px}}
 .hbar-t{flex:1;height:10px;border-radius:6px;background:var(--inset);overflow:hidden;display:block}
 .hbar-t i{display:block;height:100%;border-radius:6px;min-width:2px}
 .hbar-t i.ok{background:var(--ok)}.hbar-t i.lime{background:var(--lime)}.hbar-t i.warn{background:var(--amber)}.hbar-t i.bad{background:var(--bad)}
@@ -7815,6 +7825,344 @@ window.TRABAJOS_BASE = {"al": "26/11/2026", "proveedores": [{"gid": "", "hoja": 
    Trabajos que hacen proveedores externos (eléctricos: Juan Soria · mecánicos: Julio Cedeño · y los que se sumen).
    Lee sus pestañas de la planilla Ingeniería GMP (solo lectura) y permite adjuntar la OT de cada trabajo.
    window.crearModuloTrabajos(G). */
+/* =========================================================
+   PRESUPUESTO DE MANTENIMIENTO UNITEC
+   Lee las hojas "UNITEC NN" (presupuesto de cada temporada) y "GASTOS NN" (lo que se va gastando)
+   de la planilla Ingeniería GMP. Las filas cambian de una temporada a otra: cada temporada se lee
+   por separado y las columnas se buscan por el nombre del encabezado, no por su posición.
+   ========================================================= */
+window.crearModuloUnitec = function (G) {
+  'use strict';
+  const { html, useState, useMemo, useEffect, useRef, I, Tile, Fld, U } = G;
+  const nrm = (x) => String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  const SEG_ORDEN = ['MECANICO', 'ELECTRICO/ELECTRONICO', 'CINTAS', 'INSUMO VARIOS', 'SERVICIOS DE REPARACION EXTERNOS'];
+  const SEG_N = { 'MECANICO': 'Mecánico', 'ELECTRICO/ELECTRONICO': 'Eléctrico / electrónico', 'CINTAS': 'Cintas', 'INSUMO VARIOS': 'Insumos varios', 'SERVICIOS DE REPARACION EXTERNOS': 'Servicios externos', 'NO PRESUPUESTADO': 'No presupuestado' };
+  const segN = (s) => SEG_N[String(s || '').toUpperCase().trim()] || (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1).toLowerCase() : 'Sin rubro');
+  const COLS = ['var(--violet)', 'var(--aqua)', 'var(--lime)', 'var(--amber)', 'var(--rose)'];
+  const colorT = (uni, k) => { const i = (uni.temporadas || []).findIndex((t) => t.k === k); return COLS[(i < 0 ? 0 : i) % COLS.length]; };
+  const usd = (v) => 'USD ' + U.fmtN(Math.round(v || 0), 0);
+  const usd2 = (v) => (v == null || v === '' ? '—' : U.fmtN(v, 2));
+  const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+
+  // Números: llegan como número (Apps Script) o como texto (CSV, con formato argentino o no).
+  function num(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    let t = String(v == null ? '' : v).replace(/[^\d,.\-]/g, '');
+    if (!t || !/\d/.test(t)) return null;
+    const c = t.lastIndexOf(','), d = t.lastIndexOf('.');
+    if (c >= 0 && d >= 0) t = c > d ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else if (c >= 0) t = (t.match(/,/g).length > 1) ? t.replace(/,/g, '') : t.replace(',', '.');
+    else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');
+    const n = parseFloat(t);
+    return isFinite(n) ? n : null;
+  }
+  const bool = (v) => v === true || /^(true|verdadero|si|sí|x|1)$/i.test(String(v == null ? '' : v).trim());
+  const txt = (v) => String(v == null ? '' : v).trim();
+  function fechaISO(v) {
+    if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+    const s = txt(v); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    m = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})/); if (m) return m[1] + '-' + String(Number(m[2]) + 1).padStart(2, '0') + '-' + m[3].padStart(2, '0');
+    return s;
+  }
+
+  /* Hoja de presupuesto (UNITEC NN) a partir de sus valores (filas × columnas). */
+  function leerPresupuesto(V, nombre) {
+    const hr = V.findIndex((r, i) => i < 30 && r.some((c) => nrm(c).startsWith('segmento')) && r.some((c) => nrm(c).startsWith('utilizac')));
+    if (hr < 0) return null;                                   // no es una hoja de presupuesto (o Google devolvió otra)
+    const H = V[hr].map(nrm), col = (f) => H.findIndex((h) => h && f(h));
+    const c = { seg: col((h) => h.startsWith('segmento')), det: col((h) => h.startsWith('descrip')), med: col((h) => h.startsWith('medida')), crit: col((h) => h.startsWith('criticid')),
+      uso: col((h) => h.startsWith('utilizac')), cant: col((h) => h.startsWith('cantidad')), prov: col((h) => h === 'proveedor'), costo: col((h) => h === 'costo') };
+    // Proveedores: las columnas que siguen a "Costo" hasta "Gastado" / "Saldo" / "Estado" o una vacía.
+    const provs = [];
+    for (let j = c.costo + 1; j < H.length; j++) { if (!H[j] || /^(gastado|saldo|estado)/.test(H[j])) break; provs.push(txt(V[hr][j])); }
+    let tc = null;                                             // cotización del dólar (celda al lado de "USD", arriba de la tabla)
+    for (let i = 0; i < hr && tc == null; i++) V[i].forEach((x, j) => { if (tc == null && nrm(x) === 'usd') tc = num(V[i][j + 1]); });
+    const items = []; let seg = '';
+    for (let i = hr + 1; i < V.length; i++) {
+      const r = V[i], g = (k) => (c[k] >= 0 ? r[c[k]] : '');
+      const nombreI = txt(g('seg'));
+      if (!nombreI) continue;
+      if (!txt(g('crit')) && num(g('cant')) == null && !bool(g('uso'))) { seg = nombreI.toUpperCase(); continue; }
+      const u = bool(g('uso')), costo = num(g('costo'));
+      items.push({ s: seg || 'SIN RUBRO', i: nombreI, det: txt(g('det')), med: txt(g('med')), c: txt(g('crit')).toUpperCase(), u, q: num(g('cant')), p: txt(g('prov')), v: u ? costo : null });
+    }
+    const m = String(nombre).match(/(\d{2})\s*$/);
+    return { k: m ? m[1] : nombre, anio: m ? '20' + m[1] : nombre, hoja: nombre, tc, provs: provs.filter(Boolean), items };
+  }
+  /* Hoja de gastos (GASTOS NN). */
+  function leerGastos(V) {
+    const hr = V.findIndex((r, i) => i < 15 && r.some((c) => nrm(c) === 'fecha') && r.some((c) => nrm(c).startsWith('item')));
+    if (hr < 0) return null;
+    const H = V[hr].map(nrm), col = (f) => H.findIndex((h) => h && f(h));
+    const c = { f: col((h) => h === 'fecha'), i: col((h) => h.startsWith('item')), s: col((h) => h.startsWith('segmento') || h.startsWith('rubro')), p: col((h) => h.startsWith('proveedor')),
+      m: col((h) => h.startsWith('moneda')), monto: col((h) => h === 'monto'), tc: col((h) => h.startsWith('tc')), usd: col((h) => h.startsWith('monto usd')),
+      pc: col((h) => h.includes('pc') || h.includes('oc')), fac: col((h) => h.includes('factura')), e: col((h) => h.startsWith('estado')), obs: col((h) => h.startsWith('observ')), por: col((h) => h.startsWith('cargado')) };
+    const out = [];
+    for (let i = hr + 1; i < V.length; i++) {
+      const r = V[i], g = (k) => (c[k] >= 0 ? r[c[k]] : '');
+      const item = txt(g('i')), monto = num(g('monto'));
+      if (!item && monto == null) continue;
+      const mon = txt(g('m')).toUpperCase() || 'ARS', tc = num(g('tc'));
+      let u = num(g('usd'));
+      if (u == null && monto != null) u = mon === 'USD' ? monto : tc ? monto / tc : null;
+      out.push({ f: fechaISO(g('f')), i: item, s: txt(g('s')).toUpperCase(), p: txt(g('p')), m: mon, monto, tc, usd: u, pc: txt(g('pc')), fac: txt(g('fac')), e: txt(g('e')), obs: txt(g('obs')), por: txt(g('por')) });
+    }
+    return out;
+  }
+  /* Arma todo a partir de [{ nombre, valores }] (lo que devuelve el Apps Script o lo leído por CSV). */
+  function armar(hojas) {
+    const temporadas = [], gastos = {};
+    hojas.forEach((h) => {
+      const n = txt(h.nombre).toUpperCase();
+      let m = n.match(/^UNITEC\s*(\d{2})$/);
+      if (m) { const t = leerPresupuesto(h.valores || [], 'UNITEC ' + m[1]); if (t) temporadas.push(t); return; }
+      m = n.match(/^GASTOS\s*(\d{2})$/);
+      if (m) { const g = leerGastos(h.valores || []); if (g) gastos[m[1]] = g; }
+    });
+    temporadas.sort((a, b) => (a.k > b.k ? 1 : -1));
+    // Segmento de cada gasto según el ítem del presupuesto de esa temporada (si no está, "NO PRESUPUESTADO").
+    temporadas.forEach((t) => {
+      const porNombre = {}; t.items.forEach((x) => { porNombre[nrm(x.i)] = x; });
+      (gastos[t.k] || []).forEach((g) => { const it = porNombre[nrm(g.i)]; g.s = it && it.u ? it.s : 'NO PRESUPUESTADO'; });
+    });
+    return { temporadas, gastos };
+  }
+
+  const incl = (t) => t.items.filter((x) => x.u);
+  const totT = (t) => sum(incl(t), (x) => x.v);
+  const actual = (uni) => { const ts = uni.temporadas || []; return ts.length ? ts[ts.length - 1] : null; };
+  const segsDe = (items) => { const s = Array.from(new Set(items.map((x) => x.s))); return SEG_ORDEN.filter((x) => s.includes(x)).concat(s.filter((x) => !SEG_ORDEN.includes(x))); };
+  const gastadoDe = (gs, item) => sum(gs.filter((g) => nrm(g.i) === nrm(item)), (g) => g.usd);
+
+  function resumenHome(uni) {
+    const t = actual(uni);
+    if (!t) return null;
+    const gs = (uni.gastos || {})[t.k] || [];
+    const p = totT(t), g = sum(gs, (x) => x.usd);
+    return { t, p, g, pct: p ? Math.round((g / p) * 100) : 0, previas: uni.temporadas.slice(0, -1).map((x) => [x.anio, totT(x)]) };
+  }
+
+  function Barras({ filas, max }) {
+    return html`<div class="col" style=${{ gap: 10 }}>${filas.map(([l, vals]) => html`<div key=${l} class="uni-row">
+      <span class="lbl uni-l">${l}</span>
+      <span class="col" style=${{ gap: 3, flex: 1 }}>${vals.map(([v, c], j) => html`<span key=${j} class="hbar-t"><i style=${{ width: (max ? (v / max) * 100 : 0) + '%', background: c }}></i></span>`)}</span>
+      <span class="mono uni-v">${vals.map(([v], j) => html`<span key=${j}>${usd(v)}</span>`)}</span>
+    </div>`)}</div>`;
+  }
+  const Leyenda = ({ items }) => html`<div class="row uni-ley">${items.map(([n, c]) => html`<span key=${n}><i style=${{ background: c }}></i>${n}</span>`)}</div>`;
+
+  /* ---------------- RESUMEN ---------------- */
+  function ResumenU({ uni, verT }) {
+    const ts = uni.temporadas || [], ult = actual(uni);
+    if (!ts.length) return html`<div class="empty">No encontré hojas “UNITEC 25”, “UNITEC 26”… en la planilla Ingeniería GMP.</div>`;
+    const segs = segsDe(ts.flatMap((t) => incl(t)));
+    const segV = (t, s) => sum(incl(t).filter((x) => x.s === s), (x) => x.v);
+    const mxS = Math.max(0, ...ts.flatMap((t) => segs.map((s) => segV(t, s))));
+    const pv = {}; ts.forEach((t) => incl(t).forEach((x) => { const n = x.p || 'Sin proveedor'; pv[n] = pv[n] || {}; pv[n][t.k] = (pv[n][t.k] || 0) + (x.v || 0); }));
+    const provs = Object.keys(pv).sort((a, b) => sum(ts, (t) => pv[b][t.k]) - sum(ts, (t) => pv[a][t.k])).slice(0, 10);
+    const mxP = Math.max(0, ...provs.flatMap((p) => ts.map((t) => pv[p][t.k] || 0)));
+    return html`<div class="bento sec">
+      ${ts.map((t) => { const u = incl(t), sc = u.filter((x) => !x.v).length, gs = (uni.gastos || {})[t.k], c = colorT(uni, t.k);
+        return html`<button key=${t.k} class=${'tile mod-card uni-t ' + (ts.length > 3 ? 's3' : 's4')} onClick=${() => verT(t.k)}>
+          <div class="glow" style=${{ '--gc': c }}></div>
+          <div class="row between"><span class="lbl">Temporada ${t.anio}</span>${t === ult ? html`<span class="chip ok"><i></i>en curso</span>` : html`<span class="chip plain">cerrada</span>`}</div>
+          <div class="disp" style=${{ fontSize: 34, fontWeight: 600, color: c, margin: '10px 0 4px' }}>${usd(totT(t))}</div>
+          <div class="note" style=${{ margin: 0 }}>${u.length} ítems incluidos de ${t.items.length} relevados${t.tc ? ' · TC ' + U.fmtN(t.tc, 0) : ''}</div>
+          ${gs ? html`<div class="note" style=${{ margin: '4px 0 0' }}>Gastado ${usd(sum(gs, (x) => x.usd))}</div>` : null}
+          ${sc ? html`<span class="chip warn" style=${{ marginTop: 8 }}><i></i>${sc} incluido${sc === 1 ? '' : 's'} sin costo</span>` : null}
+          <span class="mod-go" style=${{ marginTop: 10 }}>Ver temporada →</span>
+        </button>`; })}
+      <${Tile} c="s6" title="Presupuesto por rubro">
+        <${Leyenda} items=${ts.map((t) => [t.anio, colorT(uni, t.k)])}/>
+        <${Barras} max=${mxS} filas=${segs.map((s) => [segN(s), ts.map((t) => [segV(t, s), colorT(uni, t.k)])])}/>
+      <//>
+      <${Tile} c="s6" title="Presupuesto por proveedor">
+        <${Leyenda} items=${ts.map((t) => [t.anio, colorT(uni, t.k)])}/>
+        <${Barras} max=${mxP} filas=${provs.map((p) => [p, ts.map((t) => [pv[p][t.k] || 0, colorT(uni, t.k)])])}/>
+        <p class="note" style=${{ marginBottom: 0 }}>Los 10 proveedores con más presupuesto. “Sin proveedor”: ítems con costo cargado pero sin proveedor elegido.</p>
+      <//>
+    </div>`;
+  }
+
+  /* ---------------- TEMPORADA ---------------- */
+  function TemporadaU({ uni, k, canEdit, conectado, onCargar }) {
+    const t = (uni.temporadas || []).find((x) => x.k === k);
+    if (!t) return html`<div class="empty">No encontré la hoja UNITEC ${k}.</div>`;
+    const c = colorT(uni, k), u = incl(t), p = totT(t), sc = u.filter((x) => !x.v).length;
+    const gs = (uni.gastos || {})[k];
+    const esActual = t === actual(uni);
+    const conEjec = !!gs || esActual;
+    const segs = segsDe(t.items);
+    return html`<div class="bento sec">
+      ${conEjec ? html`<${Ejecucion} t=${t} gs=${gs || []} c=${c} canEdit=${canEdit} conectado=${conectado} onCargar=${onCargar} sinHoja=${!gs}/>` : html`
+        <${Tile} c="s3" title="Presupuestado" glow=${c}><div class="big" style=${{ color: c, fontSize: 'clamp(30px,3.2vw,42px)' }}>${usd(p)}</div><div class="note">${t.tc ? 'Cotización USD ' + U.fmtN(t.tc, 0) : ''}</div><//>
+        <${Tile} c="s3" title="Ítems incluidos"><div class="big" style=${{ fontSize: 'clamp(30px,3.2vw,42px)' }}>${u.length}</div><div class="note">de ${t.items.length} relevados</div><//>
+        <${Tile} c="s3" title="Relevados no incluidos"><div class="big" style=${{ fontSize: 'clamp(30px,3.2vw,42px)', color: 'var(--muted)' }}>${t.items.length - u.length}</div><div class="note">quedaron afuera del presupuesto</div><//>
+        <${Tile} c="s3" title="Incluidos sin costo"><div class="big" style=${{ fontSize: 'clamp(30px,3.2vw,42px)', color: sc ? 'var(--amber)' : 'var(--ok)' }}>${sc}</div><div class="note">${sc ? 'falta cargar el precio' : 'todos con precio'}</div><//>
+        <${Tile} c="s6" title="Por rubro">
+          <${Barras} max=${Math.max(0, ...segs.map((s) => sum(u.filter((x) => x.s === s), (x) => x.v)))} filas=${segs.map((s) => [segN(s), [[sum(u.filter((x) => x.s === s), (x) => x.v), c]]])}/>
+        <//>
+        <${Tile} c="s6" title="Por proveedor">${(() => { const pv = {}; u.forEach((x) => { const n = x.p || 'Sin proveedor'; pv[n] = (pv[n] || 0) + (x.v || 0); }); const l = Object.entries(pv).sort((a, b) => b[1] - a[1]);
+          return html`<${Barras} max=${l.length ? l[0][1] : 0} filas=${l.map(([n, v]) => [n, [[v, c]]])}/>`; })()}<//>
+        <${Tile} c="s12" title="Por criticidad"><div class="kv" style=${{ gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))' }}>
+          ${['ALTA', 'MEDIA', 'BAJA'].map((cr) => { const xs = u.filter((x) => x.c === cr); return html`<div key=${cr} class="inset"><div class="lbl"><span class="uni-dot" style=${{ background: cr === 'ALTA' ? 'var(--bad)' : cr === 'MEDIA' ? 'var(--amber)' : 'var(--na)' }}></span>${cr}</div>
+            <div class="disp" style=${{ fontSize: 22, fontWeight: 600 }}>${usd(sum(xs, (x) => x.v))}</div><div class="note" style=${{ margin: 0 }}>${xs.length} ítem${xs.length === 1 ? '' : 's'}</div></div>`; })}
+        </div><//>`}
+      <${Items} t=${t} gs=${gs} conEjec=${conEjec}/>
+    </div>`;
+  }
+
+  function Ejecucion({ t, gs, c, canEdit, conectado, onCargar, sinHoja }) {
+    const u = incl(t), p = totT(t), g = sum(gs, (x) => x.usd), np = sum(gs.filter((x) => x.s === 'NO PRESUPUESTADO'), (x) => x.usd);
+    const segs = segsDe(u.concat(gs.filter((x) => x.s !== 'NO PRESUPUESTADO').map((x) => ({ s: x.s }))));
+    const sp = (s) => sum(u.filter((x) => x.s === s), (x) => x.v), sg = (s) => sum(gs.filter((x) => x.s === s), (x) => x.usd);
+    const mx = Math.max(0, ...segs.flatMap((s) => [sp(s), sg(s)]));
+    const desv = u.map((x) => Object.assign({}, x, { g: gastadoDe(gs, x.i) })).filter((x) => x.g > 0).sort((a, b) => Math.abs(b.g - (b.v || 0)) - Math.abs(a.g - (a.v || 0)));
+    const lista = gs.slice().sort((a, b) => (b.f > a.f ? 1 : b.f < a.f ? -1 : 0));
+    const [n, setN] = useState(30);
+    return html`
+      <div class="s12 row between uni-bar">
+        <span class="note" style=${{ margin: 0 }}>Presupuesto de la hoja <b>${t.hoja}</b> y gastos de <b>GASTOS ${t.k}</b>. Se puede cargar en la planilla o desde acá.</span>
+        ${canEdit && conectado ? html`<button class="btn btn-acc" onClick=${onCargar}>+ Cargar gasto</button>`
+          : html`<span class="chip plain">${conectado ? 'Ingresá como administrador para cargar gastos' : 'Carga desde el tablero: requiere el Apps Script'}</span>`}
+      </div>
+      ${sinHoja ? html`<div class="s12 note" style=${{ margin: 0 }}>Todavía no hay hoja GASTOS ${t.k}: se crea sola con el primer gasto que cargues desde acá (o importala desde la plantilla).</div>` : null}
+      <${Tile} c="s3" title="Presupuestado"><div class="big" style=${{ fontSize: 'clamp(28px,3vw,40px)' }}>${usd(p)}</div><div class="note">${u.length} ítems incluidos</div><//>
+      <${Tile} c="s3" title="Gastado" glow=${c}><div class="big" style=${{ fontSize: 'clamp(28px,3vw,40px)', color: c }}>${usd(g)}</div>
+        <div class="bar" style=${{ marginTop: 10 }}><i style=${{ width: Math.min(100, p ? (g / p) * 100 : 0) + '%' }}></i></div>
+        <div class="note">${gs.length} compra${gs.length === 1 ? '' : 's'} · ${p ? Math.round((g / p) * 100) : 0} % del presupuesto</div><//>
+      <${Tile} c="s3" title="Saldo"><div class="big" style=${{ fontSize: 'clamp(28px,3vw,40px)', color: p - g < 0 ? 'var(--bad)' : 'var(--aqua)' }}>${usd(p - g)}</div><div class="note">presupuestado − gastado</div><//>
+      <${Tile} c="s3" title="Fuera de presupuesto"><div class="big" style=${{ fontSize: 'clamp(28px,3vw,40px)', color: np ? 'var(--amber)' : 'var(--muted)' }}>${usd(np)}</div><div class="note">gastos de ítems no incluidos</div><//>
+      <${Tile} c="s6" title="Presupuestado y gastado por rubro">
+        <${Leyenda} items=${[['Presupuestado', 'var(--na)'], ['Gastado', c]]}/>
+        <${Barras} max=${mx} filas=${segs.map((s) => [segN(s), [[sp(s), 'var(--na)'], [sg(s), sg(s) > sp(s) ? 'var(--bad)' : c]]])}/>
+      <//>
+      <${Tile} c="s6" title="Ítems con gasto">
+        ${desv.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ítem</th><th class="num">Presup.</th><th class="num">Gastado</th><th class="num">Desvío</th></tr></thead><tbody>
+          ${desv.map((x) => { const d = x.g - (x.v || 0); return html`<tr key=${x.i}><td>${x.i}</td><td class="num mono">${usd2(x.v)}</td><td class="num mono">${usd2(x.g)}</td>
+            <td class="num mono" style=${{ color: d > 0.5 ? 'var(--bad)' : d < -0.5 ? 'var(--aqua)' : 'var(--muted)' }}>${d > 0 ? '+' : ''}${usd2(d)}</td></tr>`; })}
+        </tbody></table></div>` : html`<div class="empty">Todavía no hay gastos de ítems presupuestados.</div>`}
+      <//>
+      <${Tile} c="s12" title=${'Gastos cargados · ' + t.anio} right=${html`<span class="chip plain">${gs.length}</span>`}>
+        ${lista.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Ítem</th><th>Rubro</th><th>Proveedor</th><th>PC / OC</th><th class="num">Monto</th><th class="num">USD</th><th>Cargó</th></tr></thead><tbody>
+          ${lista.slice(0, n).map((r, j) => html`<tr key=${j}><td class="mono" style=${{ whiteSpace: 'nowrap' }}>${U.fmtF ? U.fmtF(r.f) : r.f}</td><td>${r.i}${r.obs ? html`<div class="lbl">${r.obs}</div>` : null}</td>
+            <td>${r.s === 'NO PRESUPUESTADO' ? html`<span class="chip warn"><i></i>No presup.</span>` : segN(r.s)}</td><td>${r.p}</td><td class="mono" style=${{ whiteSpace: 'nowrap' }}>${r.pc || '—'}</td>
+            <td class="num mono" style=${{ whiteSpace: 'nowrap' }}>${r.monto != null ? r.m + ' ' + usd2(r.monto) : '—'}</td><td class="num mono">${usd2(r.usd)}</td><td>${r.por}</td></tr>`)}
+        </tbody></table></div>
+        ${lista.length > n ? html`<button class="btn btn-sm" style=${{ marginTop: 10 }} onClick=${() => setN(n + 50)}>Ver más</button>` : null}`
+        : html`<div class="empty">Todavía no se cargaron gastos en esta temporada.</div>`}
+      <//>`;
+  }
+
+  function Items({ t, gs, conEjec }) {
+    const [q, setQ] = useState(''), [fs, setFs] = useState(''), [fc, setFc] = useState(''), [fu, setFu] = useState('');
+    const segs = segsDe(t.items);
+    const list = t.items.filter((x) => (!q || nrm(x.i + ' ' + x.det + ' ' + x.p).includes(nrm(q))) && (!fs || x.s === fs) && (!fc || x.c === fc) && (!fu || String(x.u) === fu));
+    return html`<${Tile} c="s12" title=${'Ítems de la temporada ' + t.anio} right=${html`<span class="chip plain">${list.length} de ${t.items.length}</span>`}>
+      <div class="filters uni-f">
+        <input class="inp" placeholder="Buscar ítem, detalle o proveedor" value=${q} onInput=${(e) => setQ(e.target.value)}/>
+        <select class="inp" value=${fs} onChange=${(e) => setFs(e.target.value)}><option value="">Rubro</option>${segs.map((s) => html`<option key=${s} value=${s}>${segN(s)}</option>`)}</select>
+        <select class="inp" value=${fc} onChange=${(e) => setFc(e.target.value)}><option value="">Criticidad</option><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select>
+        <select class="inp" value=${fu} onChange=${(e) => setFu(e.target.value)}><option value="">Incluidos y no incluidos</option><option value="true">Incluidos</option><option value="false">No incluidos</option></select>
+      </div>
+      <div class="note">${usd(sum(list.filter((x) => x.u), (x) => x.v))} incluidos en la selección</div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Incl.</th><th>Ítem</th><th>Rubro</th><th>Criticidad</th><th class="num">Cant.</th><th>Proveedor</th><th class="num">Costo USD</th>${conEjec ? html`<th class="num">Gastado</th><th class="num">Saldo</th>` : null}</tr></thead><tbody>
+        ${list.map((x, j) => { const g = conEjec ? gastadoDe(gs || [], x.i) : 0; return html`<tr key=${j}>
+          <td>${x.u ? html`<span class="chip ok"><i></i>Sí</span>` : html`<span class="lbl">No</span>`}</td>
+          <td>${x.i}${x.det ? html`<div class="lbl">${x.det.length > 110 ? x.det.slice(0, 110) + '…' : x.det}</div>` : null}</td>
+          <td>${segN(x.s)}</td>
+          <td style=${{ whiteSpace: 'nowrap' }}>${x.c ? html`<span class="uni-dot" style=${{ background: x.c === 'ALTA' ? 'var(--bad)' : x.c === 'MEDIA' ? 'var(--amber)' : 'var(--na)' }}></span>${x.c}` : '—'}</td>
+          <td class="num mono">${x.q != null ? U.fmtN(x.q, 0) : ''}</td><td>${x.p}</td>
+          <td class="num mono">${x.u ? (x.v ? usd2(x.v) : html`<span style=${{ color: 'var(--amber)' }}>sin costo</span>`) : ''}</td>
+          ${conEjec ? html`<td class="num mono">${g ? usd2(g) : ''}</td><td class="num mono">${x.u && x.v ? usd2(x.v - g) : ''}</td>` : null}
+        </tr>`; })}
+      </tbody></table></div>
+    <//>`;
+  }
+
+  /* ---------------- CARGA DE UN GASTO (solo administradores) ---------------- */
+  function CargaU({ uni, onClose, onGuardar }) {
+    const t = actual(uni);
+    const items = t ? t.items : [];
+    const segs = segsDe(items);
+    const provs = Array.from(new Set((t ? t.provs : []).concat(items.map((x) => x.p)).concat(((uni.gastos || {})[t && t.k] || []).map((g) => g.p)).filter((p) => p && !/^otro proveedor$/i.test(p))));
+    const hoy = U.hoy ? U.hoy() : new Date().toISOString().slice(0, 10);
+    const [f, setF] = useState({ fecha: hoy, item: (incl(t || { items: [] })[0] || {}).i || '__nuevo', prov: '', provNuevo: '', moneda: 'ARS', monto: '', tc: t && t.tc ? String(t.tc) : '', pc: '', factura: '', obs: '',
+      nNombre: '', nRubro: segs[0] || '', nRubroNuevo: '', nCrit: 'ALTA', nCant: '1', nIncluir: true, nPres: '' });
+    const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+    const set = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((o) => Object.assign({}, o, { [k]: v })); };
+    useEffect(() => { const it = items.find((x) => x.i === f.item); if (it && it.p && provs.includes(it.p)) setF((o) => Object.assign({}, o, { prov: it.p })); }, [f.item]);
+    useEffect(() => { const h = (ev) => { if (ev.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
+    const monto = num(f.monto), tc = num(f.tc);
+    const enUsd = monto == null ? null : f.moneda === 'USD' ? monto : tc ? monto / tc : null;
+    const nuevoItem = f.item === '__nuevo', nuevoProv = f.prov === '__nuevo';
+    const go = async (ev) => {
+      ev.preventDefault();
+      const prov = nuevoProv ? f.provNuevo.trim().toUpperCase() : f.prov;
+      if (!f.fecha) return setErr('Poné la fecha.');
+      if (monto == null || monto <= 0) return setErr('Poné el monto.');
+      if (f.moneda === 'ARS' && !tc) return setErr('Poné el tipo de cambio (pesos por dólar).');
+      if (!prov) return setErr('Elegí o escribí el proveedor.');
+      let itemNuevo = null;
+      if (nuevoItem) {
+        const rubro = f.nRubro === '__nuevo' ? f.nRubroNuevo.trim().toUpperCase() : f.nRubro;
+        if (!f.nNombre.trim()) return setErr('Escribí el nombre del ítem nuevo.');
+        if (!rubro) return setErr('Elegí o escribí el rubro del ítem nuevo.');
+        if (items.some((x) => nrm(x.i) === nrm(f.nNombre))) return setErr('Ese ítem ya está en la lista: elegilo de la lista.');
+        itemNuevo = { nombre: f.nNombre.trim(), rubro, criticidad: f.nCrit, cantidad: num(f.nCant) || 1, incluir: !!f.nIncluir, presupuesto: f.nIncluir ? (num(f.nPres) || Math.round(enUsd * 100) / 100) : null };
+      }
+      setBusy(true); setErr('');
+      const ok = await onGuardar({ temporada: t.k, itemNuevo, provNuevo: nuevoProv && !provs.includes(prov) ? prov : '',
+        gasto: { fecha: f.fecha, item: nuevoItem ? f.nNombre.trim() : f.item, proveedor: prov, moneda: f.moneda, monto, tc: f.moneda === 'USD' ? '' : tc, pc: f.pc.trim(), factura: f.factura.trim(), obs: f.obs.trim() } });
+      if (!ok) setBusy(false);
+    };
+    if (!t) return null;
+    return html`<div class="modal-bg" onMouseDown=${(ev) => { if (ev.target === ev.currentTarget) onClose(); }}>
+      <form class="tile static modal uni-modal" onSubmit=${go} role="dialog" aria-modal="true" aria-labelledby="uni-t">
+        <div class="glow" style=${{ '--gc': 'var(--lime)' }}></div>
+        <h3 id="uni-t" class="modal-t">Cargar gasto · temporada ${t.anio}</h3>
+        <p class="note" style=${{ marginTop: 0 }}>Se agrega una fila en la hoja GASTOS ${t.k} de Ingeniería GMP y queda en el registro de cambios.</p>
+        <div class="uni-g">
+          <${Fld} l="Fecha"><input class="inp" type="date" value=${f.fecha} onInput=${set('fecha')}/><//>
+          <${Fld} l="N° PC / OC"><input class="inp" value=${f.pc} onInput=${set('pc')}/><//>
+          <${Fld} l="Ítem del presupuesto" full=${true}><select class="inp" value=${f.item} onChange=${set('item')}>
+            <option value="__nuevo">+ Agregar ítem nuevo…</option>
+            ${segs.map((s) => html`<optgroup key=${s} label=${segN(s)}>${items.filter((x) => x.s === s).map((x, j) => html`<option key=${j} value=${x.i}>${x.i}${x.u ? '' : ' (no incluido)'}</option>`)}</optgroup>`)}
+          </select><//>
+          ${nuevoItem ? html`<div class="uni-nuevo full">
+            <div class="uni-nt">Ítem nuevo · se suma a la lista de ${t.hoja} y queda para las próximas temporadas</div>
+            <div class="uni-g">
+              <${Fld} l="Nombre del ítem" full=${true}><input class="inp" value=${f.nNombre} onInput=${set('nNombre')}/><//>
+              <${Fld} l="Rubro"><select class="inp" value=${f.nRubro} onChange=${set('nRubro')}>${segs.map((s) => html`<option key=${s} value=${s}>${segN(s)}</option>`)}<option value="__nuevo">+ Rubro nuevo…</option></select><//>
+              ${f.nRubro === '__nuevo' ? html`<${Fld} l="Nombre del rubro nuevo"><input class="inp" value=${f.nRubroNuevo} onInput=${set('nRubroNuevo')}/><//>` : null}
+              <${Fld} l="Criticidad"><select class="inp" value=${f.nCrit} onChange=${set('nCrit')}><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select><//>
+              <${Fld} l="Cantidad"><input class="inp" type="number" min="0" value=${f.nCant} onInput=${set('nCant')}/><//>
+              <label class="full uni-chk"><input type="checkbox" checked=${f.nIncluir} onChange=${set('nIncluir')}/> Incluirlo en el presupuesto ${t.anio} (si no, el gasto cuenta como fuera de presupuesto)</label>
+              ${f.nIncluir ? html`<${Fld} l="Presupuesto USD"><input class="inp" type="number" step="0.01" placeholder="igual al gasto" value=${f.nPres} onInput=${set('nPres')}/><//>` : null}
+            </div></div>` : null}
+          <${Fld} l="Proveedor" full=${true}><select class="inp" value=${f.prov} onChange=${set('prov')}><option value="">Elegí…</option>${provs.map((p) => html`<option key=${p}>${p}</option>`)}<option value="__nuevo">+ Agregar proveedor nuevo…</option></select><//>
+          ${nuevoProv ? html`<div class="uni-nuevo full"><div class="uni-nt">Proveedor nuevo · se suma a la lista de proveedores</div><input class="inp" value=${f.provNuevo} onInput=${set('provNuevo')} placeholder="Nombre del proveedor"/></div>` : null}
+          <${Fld} l="Moneda"><select class="inp" value=${f.moneda} onChange=${set('moneda')}><option>ARS</option><option>USD</option></select><//>
+          <${Fld} l="Monto"><input class="inp" type="number" step="0.01" min="0" value=${f.monto} onInput=${set('monto')}/><//>
+          ${f.moneda === 'ARS' ? html`<${Fld} l="TC (pesos por dólar)"><input class="inp" type="number" step="0.01" value=${f.tc} onInput=${set('tc')}/><//>` : null}
+          <${Fld} l="Equivale a"><input class="inp" readonly value=${enUsd != null ? 'USD ' + usd2(enUsd) : ''}/><//>
+          <${Fld} l="N° factura"><input class="inp" value=${f.factura} onInput=${set('factura')}/><//>
+          <${Fld} l="Observaciones" full=${true}><input class="inp" value=${f.obs} onInput=${set('obs')}/><//>
+        </div>
+        ${err ? html`<div class="warn" style=${{ marginTop: 10 }}>${err}</div>` : null}
+        <div class="row" style=${{ justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+          <button type="button" class="btn" onClick=${onClose}>Cancelar</button>
+          <button type="submit" class="btn btn-acc" disabled=${busy}>${busy ? 'Guardando…' : 'Guardar gasto'}</button>
+        </div>
+      </form>
+    </div>`;
+  }
+
+  return { armar, resumenHome, ResumenU, TemporadaU, CargaU, actual };
+};
+
+
 window.crearModuloTrabajos = function (G) {
   'use strict';
   const { html, useState, useMemo, useRef, RC, I, Tile, ConfirmDel, tooltipStyle, U } = G;
@@ -8224,6 +8572,7 @@ window.crearModuloCambios = function (G) {
     cart: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.2a1.6 1.6 0 0 0 1.6-1.2L21 8H6.1"/></svg>`,
     snow: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3 10.3l3.4.9-.9 3.4M21 13.7l-3.4-.9.9-3.4M3.9 13.9l3.3-.9.9 3.3M20.1 10.1l-3.3.9-.9-3.3"/></svg>`,
     map: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg>`,
+    cash: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>`,
     pdf: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15l3 3 3-3"/></svg>`
   };
 
@@ -8290,6 +8639,16 @@ window.crearModuloCambios = function (G) {
           if (!Array.isArray(j.cambios)) throw new Error('el Apps Script publicado es una versión anterior (' + (j.version || 'sin versión') + ') y todavía no tiene el registro de cambios');
           return j;
         },
+        async unitec() {
+          const u = new URL(CFG.API_URL);
+          u.searchParams.set('action', 'unitec');
+          if (CFG.TOKEN) u.searchParams.set('token', CFG.TOKEN);
+          const j = await (await fetch(u.toString())).json();
+          if (!j.ok) throw new Error(j.error || 'No se pudo leer el presupuesto UNITEC');
+          if (!Array.isArray(j.hojas)) throw new Error('el Apps Script publicado es una versión anterior (' + (j.version || 'sin versión') + ') y todavía no lee el presupuesto UNITEC');
+          return j;
+        },
+        unitecGasto: (session, d) => post(Object.assign({ action: 'unitecGasto', session }, d)),
         subirOT: (session, d) => post(Object.assign({ action: 'subirOT', session }, d)),
         quitarOT: (session, key, url) => post({ action: 'quitarOT', session, key, url }),
         async plano(id) {
@@ -9167,6 +9526,24 @@ window.crearModuloCambios = function (G) {
   const TRABAJOS_GIDS = ['1889260938', '532176875'];
   const TTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }, { id: 'lista', n: '02', t: 'Trabajos y OT' }];
   const TR = window.crearModuloTrabajos ? window.crearModuloTrabajos(G) : null;
+  /* Presupuesto de mantenimiento UNITEC: hojas "UNITEC 25", "UNITEC 26"… y "GASTOS NN" de Ingeniería GMP.
+     Primero por el Apps Script (trae todas las hojas con ese nombre); si no responde, por nombre de hoja (gviz). */
+  const UN = window.crearModuloUnitec ? window.crearModuloUnitec(G) : null;
+  async function unitecEnVivo() {
+    const base = 'https://docs.google.com/spreadsheets/d/' + COMPRAS_ID + '/gviz/tq?tqx=out:csv&headers=0&sheet=';
+    const hasta = Number(U.hoy().slice(2, 4)) + 1, nombres = [];
+    for (let k = 25; k <= hasta; k++) nombres.push('UNITEC ' + k, 'GASTOS ' + k);
+    const leidas = await Promise.all(nombres.map(async (n) => {
+      try {
+        const r = await fetch(base + encodeURIComponent(n) + '&_=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) return null;
+        const t = await r.text();
+        if (/^\s*</.test(t)) return null;
+        return { nombre: n, valores: parseCSV(t) };       // si la hoja no existe Google devuelve otra: la descarta el lector
+      } catch (e) { return null; }
+    }));
+    return { hojas: leidas.filter(Boolean) };
+  }
   /* Mantenimiento vehicular: la tarjeta solo muestra el resumen de cada flota y abre el sistema
      RODADOS (no se toca). Cuenta igual que RODADOS:
      - Flota industrial (hoja DISPONIBILIDAD): EN RELEVAMIENTO no cuenta; MANTENIMIENTO o FUERA =
@@ -9310,7 +9687,7 @@ window.crearModuloCambios = function (G) {
       </nav>
     </div>`;
   }
-  const MODS = [{ id: 'pozos', t: 'Pozos', i: 'drop' }, { id: 'bombas', t: 'Bombas', i: 'pump' }, { id: 'grupos', t: 'Grupos', i: 'gen' }, { id: 'frio', t: 'Frío', i: 'snow' }, { id: 'trabajos', t: 'Trabajos', i: 'wrench' }];
+  const MODS = [{ id: 'pozos', t: 'Pozos', i: 'drop' }, { id: 'bombas', t: 'Bombas', i: 'pump' }, { id: 'grupos', t: 'Grupos', i: 'gen' }, { id: 'frio', t: 'Frío', i: 'snow' }, { id: 'trabajos', t: 'Trabajos', i: 'wrench' }, { id: 'unitec', t: 'UNITEC', i: 'cash' }];
   // Textos y campos del informe PDF de grupos electrógenos (usa el mismo generador que el de bombas).
   const K_GRUPOS = {
     Uno: 'Grupo', uno: 'grupo', Plural: 'Grupos', plural: 'grupos electrógenos', Op: 'Operativo', Ops: 'Operativos', incl: 'incluidos', esta: 'este grupo',
@@ -9386,8 +9763,9 @@ window.crearModuloCambios = function (G) {
     </button>`;
   }
 
-  function Home({ wells, est, data, bombas, mants, grupos, mantsG, frio, mantsF, trab, rod, goMod, openWell, openB }) {
+  function Home({ wells, est, data, bombas, mants, grupos, mantsG, frio, mantsF, trab, uni, rod, goMod, openWell, openB }) {
     const tr = TR && trab ? TR.resumenHome(trab) : null;
+    const un = UN && uni ? UN.resumenHome(uni) : null;
     const fOp = frio.filter((g) => g.estado === 'Operativa').length;
     const fFs = frio.filter((g) => g.estado === 'Fuera de servicio').length;
     const pendF = mantsF.filter((m) => m.trabajo === 'En proceso' || m.trabajo === 'No iniciado').length;
@@ -9428,6 +9806,14 @@ window.crearModuloCambios = function (G) {
         stats=${[['Trabajos', tr.n], ['En curso', tr.curso, 'var(--amber)'], ['Costo ' + U.hoy().slice(0, 4), tr.pesosK(tr.costo)]]} pct=${null}
         extra=${html`<span class="row" style=${{ gap: 6 }}>${tr.provs.map(([p, r, n]) => html`<span key=${p} class=${'chip prov-' + (r === 'Eléctrico' ? 'el' : r === 'Mecánico' ? 'me' : 'ot')}>${p} · ${r.toLowerCase()} · ${n}</span>`)}</span>`}
         onClick=${() => goMod('trabajos')}/>` : null}
+      ${UN ? html`<${ModCard} c=${c} icon=${I.cash} title=${html`Presupuesto mantenimiento <span class="grad">UNITEC</span>`} glow="var(--lime)"
+        desc="Presupuesto de cada temporada de mantenimiento de la línea UNITEC, lo gastado en la temporada en curso y la carga de gastos."
+        stats=${un ? [['Presupuesto ' + un.t.anio, 'USD ' + U.fmtN(Math.round(un.p), 0)], ['Gastado', 'USD ' + U.fmtN(Math.round(un.g), 0), 'var(--lime)'], ['Saldo', 'USD ' + U.fmtN(Math.round(un.p - un.g), 0), un.p - un.g < 0 ? 'var(--bad)' : 'var(--aqua)']] : []} pct=${null}
+        extra=${un ? html`<div class="row between" style=${{ marginTop: 4 }}><span class="lbl">Ejecutado ${un.t.anio}</span><span class="mono" style=${{ fontWeight: 600 }}>${un.pct}%</span></div>
+          <div class="bar" style=${{ marginTop: 6 }}><i style=${{ width: Math.min(100, un.pct) + '%' }}></i></div>
+          ${un.previas.length ? html`<div class="row" style=${{ gap: 6, marginTop: 10 }}>${un.previas.map(([a, v]) => html`<span key=${a} class="chip plain">${a} · USD ${U.fmtN(Math.round(v), 0)}</span>`)}</div>` : null}`
+          : html`<span class="lbl">${uni && uni.cargando ? 'Leyendo la planilla…' : uni && uni.error ? 'No se pudo leer la planilla' : '—'}</span>`}
+        onClick=${() => goMod('unitec')}/>` : null}
       <${ModCard} c=${c} icon=${I.truck} title=${html`Mantenimiento <span class="grad">vehicular</span>`} glow="var(--amber)" go="Abrir RODADOS ↗"
         desc="Disponibilidad de cada flota: industrial, agrícola y vehículos de uso particular. Se abre el sistema RODADOS."
         stats=${[]} pct=${null}
@@ -9461,6 +9847,7 @@ window.crearModuloCambios = function (G) {
     if (m === 'grupos' && GR) return { mod: 'grupos', tab: 'resumen', btab: 'resumen', gtab: GTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'trabajos' && TR) return { mod: 'trabajos', tab: 'resumen', btab: 'resumen', ttab: TTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'cambios' && CB) return { mod: 'cambios', tab: 'resumen', btab: 'resumen' };
+    if (m === 'unitec' && UN) return { mod: 'unitec', tab: 'resumen', btab: 'resumen', utab: /^(resumen|t\d{2})$/.test(t || '') ? t : 'resumen' };
     if (m === 'produccion' && P) return { mod: 'produccion', tab: 'resumen', btab: 'resumen', ptab: PTABS.some((x) => x.id === t) ? t : 'evolucion' };
     if (m === 'compras' && C) return { mod: 'compras', tab: 'resumen', btab: 'resumen', ctab: CTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'frio' && F) return { mod: 'frio', tab: 'resumen', btab: 'resumen', ftab: FTABS.some((x) => x.id === t) ? t : 'resumen' };
@@ -9496,6 +9883,10 @@ window.crearModuloCambios = function (G) {
     const [ptab, setPtab] = useState(h0.ptab || 'evolucion');
     const [ttab, setTtab] = useState(h0.ttab || 'resumen');
     const [filtroT, setFiltroT] = useState(null);
+    const [utab, setUtab] = useState(h0.utab || 'resumen');
+    const [uni, setUni] = useState(() => { const c = lsGet('pozos-gmp-unitec'); return c && Array.isArray(c.temporadas) ? Object.assign({ src: 'cache' }, c) : { temporadas: [], gastos: {}, src: '' }; });
+    const uniPedido = useRef(0);
+    const [cargaU, setCargaU] = useState(false);
     const [trab, setTrab] = useState(() => { const c = lsGet('pozos-gmp-trabajos'); return c && Array.isArray(c.proveedores) ? Object.assign({ src: 'cache' }, c) : { proveedores: window.TRABAJOS_BASE ? window.TRABAJOS_BASE.proveedores : [], ots: [], al: window.TRABAJOS_BASE ? window.TRABAJOS_BASE.al : '', src: 'copia' }; });
     const trabPedido = useRef(false);
     const [cmb, setCmb] = useState(() => { const c = lsGet('pozos-gmp-cambios'); return c && Array.isArray(c.cambios) ? Object.assign({ src: 'cache' }, c) : { cambios: [], planillas: [], src: '' }; });
@@ -9647,10 +10038,10 @@ window.crearModuloCambios = function (G) {
     useEffect(() => { if (loaded && store.mode === 'local') lsSet(LS_DATA, { pozos: data, bombas: rawB.bombas, mants: rawB.mants, grupos: rawG.bombas, mantsG: rawG.mants, frio: rawF.bombas, mantsF: rawF.mants, planosF: rawF.planos, ubicF: rawF.ubic }); }, [data, rawB, rawG, rawF, loaded]);
     useEffect(() => { U.loadLogo().then((l) => l && setLogoUrl(l.url)); }, []);
     useEffect(() => {
-      const h = mod === 'inicio' ? '#inicio' : '#' + mod + '/' + (mod === 'pozos' ? tab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'cambios' ? 'historial' : btab);
+      const h = mod === 'inicio' ? '#inicio' : '#' + mod + '/' + (mod === 'pozos' ? tab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'unitec' ? utab : mod === 'cambios' ? 'historial' : btab);
       if (location.hash !== h) history.replaceState(null, '', h);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, [mod, tab, btab, gtab, ftab, ctab, ptab, ttab]);
+    }, [mod, tab, btab, gtab, ftab, ctab, ptab, ttab, utab]);
     // Registro de cambios: solo desde el Apps Script.
     const cargarCambios = useCallback(async (aviso) => {
       if (store.mode !== 'sheets') { setCmb((c) => Object.assign({}, c, { error: 'la página no está conectada al Apps Script' })); return; }
@@ -9689,6 +10080,35 @@ window.crearModuloCambios = function (G) {
     }, []);
     const trabRef = useRef(null);
     trabRef.current = trab;
+    // Presupuesto UNITEC: primero el Apps Script (lee todas las hojas UNITEC NN / GASTOS NN); si no responde, por nombre de hoja.
+    const cargarUni = useCallback(async (aviso) => {
+      if (!UN) return;
+      setUni((c) => Object.assign({}, c, { cargando: true }));
+      let j = null, e1 = null;
+      if (store.mode === 'sheets') { try { j = await store.unitec(); } catch (err) { e1 = err; } }
+      try {
+        const viaScript = !!j;
+        if (!j) j = await unitecEnVivo();
+        const a = UN.armar(j.hojas || []);
+        if (!a.temporadas.length) throw new Error('no encontré hojas UNITEC NN con la fila de encabezados (SEGMENTO … Utilizacion …)');
+        const c = Object.assign(a, { al: new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }), escritura: viaScript });
+        lsSet('pozos-gmp-unitec', c);
+        setUni(Object.assign({ src: 'vivo', error: '', aviso: !viaScript && store.mode === 'sheets' ? 'el presupuesto se leyó directo de la planilla; para cargar gastos desde acá hay que publicar el Code.gs nuevo' + (e1 ? ' (' + e1.message + ')' : '') : '' }, c));
+        if (aviso) toast('Presupuesto UNITEC actualizado desde la planilla.');
+      } catch (err) {
+        console.error(err);
+        setUni((c) => Object.assign({}, c, { cargando: false, error: (e1 ? e1.message + ' · ' : '') + (err.message || String(err)) }));
+      }
+    }, []);
+    const guardarGastoU = async (d) => {
+      try {
+        const r = await store.unitecGasto(adminRef.current && adminRef.current.session, d);
+        setCargaU(false);
+        toast('Gasto cargado en GASTOS ' + r.temporada + (r.itemNuevo ? ' · ítem nuevo en UNITEC ' + r.temporada : '') + (r.provNuevo ? ' · proveedor nuevo' : '') + '.');
+        cargarUni();
+        return true;
+      } catch (err) { console.error(err); authFail(err); return false; }
+    };
     useEffect(() => { if (ttab !== 'lista') setFiltroT(null); }, [ttab]);
     const cargarProd = useCallback(async (aviso) => {
       setProd((c) => Object.assign({}, c, { cargando: true }));
@@ -9734,6 +10154,7 @@ window.crearModuloCambios = function (G) {
       if (mod === 'compras' && !comprasPedidas.current) { comprasPedidas.current = true; cargarCompras(); }
       if (mod === 'produccion' && !prodPedida.current) { prodPedida.current = true; cargarProd(); }
       if ((mod === 'trabajos' || mod === 'inicio') && !trabPedido.current) { trabPedido.current = true; cargarTrab(); }
+      if ((mod === 'unitec' || mod === 'inicio') && Date.now() - uniPedido.current > 120000) { uniPedido.current = Date.now(); cargarUni(); }
       if (mod === 'inicio' && Date.now() - rodPedido.current > 300000) {
         rodPedido.current = Date.now();
         setRod((r) => Object.assign({}, r || {}, { cargando: true }));
@@ -9837,9 +10258,10 @@ window.crearModuloCambios = function (G) {
     const onLogin = (s) => { lsSet(LS_ADMIN, s); setAdmin(s); setShowLogin(false); toast('Hola, ' + s.user + '. Ya podés cargar y modificar datos.'); };
     const logout = () => { borrarSesion(); setAdmin(null); toast('Sesión cerrada. Quedaste en modo lectura.'); };
 
-    const tabs = mod === 'bombas' ? BTABS : mod === 'grupos' ? GTABS : mod === 'frio' ? FTABS : mod === 'compras' ? CTABS : mod === 'produccion' ? PTABS : mod === 'trabajos' ? TTABS : mod === 'cambios' ? CMTABS : TABS;
-    const curTab = mod === 'bombas' ? btab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'cambios' ? 'historial' : tab;
-    const setCur = mod === 'bombas' ? setBtab : mod === 'grupos' ? setGtab : mod === 'frio' ? setFtab : mod === 'compras' ? setCtab : mod === 'produccion' ? setPtab : mod === 'trabajos' ? setTtab : mod === 'cambios' ? (() => {}) : setTab;
+    const UTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }].concat((uni.temporadas || []).map((x, i) => ({ id: 't' + x.k, n: String(i + 2).padStart(2, '0'), t: 'Temporada ' + x.anio })));
+    const tabs = mod === 'bombas' ? BTABS : mod === 'grupos' ? GTABS : mod === 'frio' ? FTABS : mod === 'compras' ? CTABS : mod === 'produccion' ? PTABS : mod === 'trabajos' ? TTABS : mod === 'unitec' ? UTABS : mod === 'cambios' ? CMTABS : TABS;
+    const curTab = mod === 'bombas' ? btab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'unitec' ? utab : mod === 'cambios' ? 'historial' : tab;
+    const setCur = mod === 'bombas' ? setBtab : mod === 'grupos' ? setGtab : mod === 'frio' ? setFtab : mod === 'compras' ? setCtab : mod === 'produccion' ? setPtab : mod === 'trabajos' ? setTtab : mod === 'unitec' ? setUtab : mod === 'cambios' ? (() => {}) : setTab;
     const step = (d) => { const i = tabs.findIndex((t) => t.id === curTab); setCur(tabs[(i + d + tabs.length) % tabs.length].id); };
     useEffect(() => {
       const f = (ev) => {
@@ -9934,11 +10356,13 @@ window.crearModuloCambios = function (G) {
       : mod === 'compras' ? html`Compras del <span class="grad">área</span>`
       : mod === 'produccion' ? html`Producción · <span class="grad">Planta Cevil</span>`
       : mod === 'trabajos' ? html`Trabajos <span class="grad">electromecánicos</span>`
+      : mod === 'unitec' ? html`Presupuesto mantenimiento <span class="grad">UNITEC</span>`
       : mod === 'cambios' ? html`Registro de <span class="grad">cambios</span>`
       : html`Área de <span class="grad">Ingeniería Industrial</span>`;
     const sub = mod === 'pozos' ? html`${wells.length} pozos de <a href=${sheetUrl} target="_blank" rel="noopener">${sheetName} › POZOS DE AGUA</a>${vivo}`
       : mod === 'grupos' ? html`${grupos.length} grupos de <a href=${sheetUrl} target="_blank" rel="noopener">${sheetName} › Registro GRUPO</a>${gSrc === 'vivo' ? ' · en vivo' : gSrc === 'local' ? '' : ' · copia del 16/11/2026'}`
       : mod === 'trabajos' ? html`Proveedores externos · ${(trab.proveedores || []).map((p) => p.nombre).join(' y ')} · <a href=${'https://docs.google.com/spreadsheets/d/' + COMPRAS_ID + '/edit#gid=' + TRABAJOS_GIDS[0]} target="_blank" rel="noopener">Ingeniería GMP</a>${trab.cargando ? ' · actualizando…' : trab.src === 'vivo' ? ' · en vivo' : trab.al ? ' · copia del ' + trab.al : ''}`
+      : mod === 'unitec' ? html`${(uni.temporadas || []).length} temporadas de <a href=${'https://docs.google.com/spreadsheets/d/' + COMPRAS_ID + '/edit'} target="_blank" rel="noopener">Ingeniería GMP › ${(uni.temporadas || []).map((x) => x.hoja).join(', ') || 'UNITEC NN'}</a>${uni.cargando ? ' · actualizando…' : uni.src === 'vivo' ? ' · en vivo' : uni.al ? ' · copia del ' + uni.al : ''}`
       : mod === 'cambios' ? html`Quién modificó qué y cuándo · desde la app y a mano en ${(cmb.planillas || []).length ? (cmb.planillas || []).map((x, i) => html`${i ? ' e ' : ''}<a key=${x.id} href=${x.url} target="_blank" rel="noopener">${x.nombre || 'planilla'}</a>`) : 'las planillas'}${cmb.cargando ? ' · actualizando…' : cmb.src === 'vivo' ? ' · actualizado ' + cmb.al : cmb.al ? ' · copia del ' + cmb.al : ''}`
       : mod === 'produccion' ? html`Cerámica Marcos Paz · ${(prod.rows || []).length} meses de <a href=${'https://docs.google.com/spreadsheets/d/' + COMPRAS_ID + '/edit#gid=' + PROD_GID} target="_blank" rel="noopener">Ingeniería GMP › Historico Produccion</a>${prod.cargando ? ' · actualizando…' : prod.src === 'vivo' ? ' · en vivo' : prod.al ? ' · copia del ' + prod.al : ''} · solo lectura`
       : mod === 'compras' ? html`${(compras.rows || []).length} requerimientos de <a href=${compras.url || COMPRAS_URL} target="_blank" rel="noopener">${compras.nombre || 'Ingeniería GMP'} › ${compras.hoja || 'Requerimientos de compras'}</a>${compras.cargando ? ' · actualizando…' : compras.src === 'vivo' ? ' · en vivo' : compras.al ? ' · copia del ' + compras.al : ''} · solo lectura`
@@ -9965,6 +10389,7 @@ window.crearModuloCambios = function (G) {
           </div>
           ${mod === 'compras' ? html`<button class="btn" disabled=${compras.cargando} onClick=${() => cargarCompras(true)}>${compras.cargando ? 'Actualizando…' : '↻ Actualizar'}</button>` : null}
           ${mod === 'trabajos' ? html`<button class="btn" disabled=${trab.cargando} onClick=${() => cargarTrab(true)}>${trab.cargando ? 'Actualizando…' : '↻ Actualizar'}</button>` : null}
+          ${mod === 'unitec' ? html`<button class="btn" disabled=${uni.cargando} onClick=${() => cargarUni(true)}>${uni.cargando ? 'Actualizando…' : '↻ Actualizar'}</button>` : null}
           ${mod === 'cambios' ? html`<button class="btn" disabled=${cmb.cargando} onClick=${() => cargarCambios(true)}>${cmb.cargando ? 'Actualizando…' : '↻ Actualizar'}</button>` : null}
           ${mod === 'produccion' ? html`<button class="btn" disabled=${prod.cargando} onClick=${() => cargarProd(true)}>${prod.cargando ? 'Actualizando…' : '↻ Actualizar'}</button>` : null}
           ${mod !== 'inicio' ? html`<div class="navbtns"><button class="btn" onClick=${() => step(-1)}>← Anterior</button><button class="btn" onClick=${() => step(1)}>Siguiente →</button></div>` : null}
@@ -9986,7 +10411,7 @@ window.crearModuloCambios = function (G) {
       <main key=${mod + '/' + curTab}>
         ${mod === 'compras' && compras.error ? html`<div class="aviso-err"><b>No se pudo leer la planilla de compras:</b> ${compras.error}. Se muestra la última copia guardada (${compras.al || 'sin fecha'}).
           <button class="btn btn-sm" onClick=${() => cargarCompras(true)}>Reintentar</button></div>` : null}
-        ${mod === 'inicio' ? html`<${Home} wells=${wells} est=${est} data=${data} bombas=${bombas} mants=${mants} grupos=${grupos} mantsG=${mantsG} frio=${frio} mantsF=${mantsF} trab=${trab} rod=${rod} goMod=${setMod} openWell=${openWell} openB=${openB}/>` : null}
+        ${mod === 'inicio' ? html`<${Home} wells=${wells} est=${est} data=${data} bombas=${bombas} mants=${mants} grupos=${grupos} mantsG=${mantsG} frio=${frio} mantsF=${mantsF} trab=${trab} uni=${uni} rod=${rod} goMod=${setMod} openWell=${openWell} openB=${openB}/>` : null}
         ${mod === 'pozos' && tab === 'resumen' ? html`<${Resumen} wells=${wells} data=${data} est=${est} openWell=${openWell} pal=${pal}/>` : null}
         ${mod === 'pozos' && tab === 'ficha' ? html`<${Ficha} canEdit=${canEdit} wells=${wells} sel=${selW} setSel=${setSel} data=${data} est=${est} mutate=${mutate} pal=${pal} onPdf=${onPdf} toast=${toast} bombaDe=${bombaDe} goBomba=${openB}/>` : null}
         ${mod === 'pozos' && tab === 'mapa' ? html`<${Mapa} wells=${wells} sel=${selW} setSel=${setSel} est=${est} goFicha=${openWell} pal=${pal}/>` : null}
@@ -10000,6 +10425,10 @@ window.crearModuloCambios = function (G) {
           Para leer las OT adjuntas hay que publicar el Code.gs nuevo. <button class="btn btn-sm" onClick=${() => cargarTrab(true)}>Reintentar</button></div>` : null}
         ${mod === 'trabajos' && ttab === 'resumen' ? html`<${TR.ResumenT} data=${trab} pal=${pal} verLista=${(f) => { setFiltroT(f); setTtab('lista'); }}/>` : null}
         ${mod === 'trabajos' && ttab === 'lista' ? html`<${TR.ListaT} data=${trab} filtro=${filtroT} canEdit=${canEdit} conectado=${store.mode === 'sheets'} subirOT=${subirOT} quitarOT=${quitarOT} toast=${toast}/>` : null}
+        ${mod === 'unitec' && uni.error ? html`<div class="aviso-err"><b>No se pudo leer el presupuesto UNITEC:</b> ${uni.error}.${(uni.temporadas || []).length ? ' Se muestra la última copia guardada (' + (uni.al || 'sin fecha') + ').' : ''} <button class="btn btn-sm" onClick=${() => cargarUni(true)}>Reintentar</button></div>` : null}
+        ${mod === 'unitec' && !uni.error && uni.aviso ? html`<div class="aviso-err"><b>Aviso:</b> ${uni.aviso}.</div>` : null}
+        ${mod === 'unitec' && UN && utab === 'resumen' ? html`<${UN.ResumenU} uni=${uni} verT=${(k) => setUtab('t' + k)}/>` : null}
+        ${mod === 'unitec' && UN && utab !== 'resumen' ? html`<${UN.TemporadaU} key=${utab} uni=${uni} k=${utab.slice(1)} canEdit=${!!admin} conectado=${store.mode === 'sheets' && !!uni.escritura} onCargar=${() => setCargaU(true)}/>` : null}
         ${mod === 'cambios' && cmb.error ? html`<div class="aviso-err"><b>No se pudo leer el registro de cambios:</b> ${cmb.error}.${cmb.cambios && cmb.cambios.length ? ' Se muestra la última copia guardada.' : ''} Para tenerlo hay que pegar el Code.gs nuevo, correr setup y publicar una nueva versión. <button class="btn btn-sm" onClick=${() => cargarCambios(true)}>Reintentar</button></div>` : null}
         ${mod === 'cambios' && CB ? html`<${CB.CambiosV} data=${cmb}/>` : null}
         ${mod === 'produccion' && prod.error ? html`<div class="aviso-err"><b>No se pudo leer la hoja de producción:</b> ${prod.error}. Se muestra la última copia guardada (${prod.al || 'sin fecha'}).
@@ -10031,6 +10460,7 @@ window.crearModuloCambios = function (G) {
           : mod === 'compras' ? 'Solo lectura · los pedidos se cargan y editan en la hoja Requerimientos de compras'
           : mod === 'trabajos' ? 'Los trabajos se cargan en las hojas de cada proveedor · las OT se adjuntan desde acá'
           : mod === 'produccion' ? 'Solo lectura · los datos se cargan en la hoja Historico Produccion (tabla Cevil)'
+          : mod === 'unitec' ? 'Presupuesto en las hojas UNITEC NN · gastos en GASTOS NN · los gastos se cargan en la planilla o desde acá'
           : mod === 'cambios' ? 'Solo lectura · el registro completo está en la pestaña REGISTRO_CAMBIOS de la planilla de la app'
           : mod === 'grupos' ? 'UNIDAD-SECTOR-(F fijo · M móvil)-kVA-MOTOR-GENERADOR-N°'
           : mod === 'bombas' ? 'FINCA-SECTOR-TIPO-INSTALACIÓN-HP · BP pozo · BH antiheladas · BR riego · BF fertirriego · BB booster · S sumergida · C centrífuga'
@@ -10044,6 +10474,7 @@ window.crearModuloCambios = function (G) {
           ${!canEdit ? html`<span class="badge-src">${I.lock} Modo lectura</span>` : null}
         </span>
       </footer>
+      ${cargaU && UN ? html`<${UN.CargaU} uni=${uni} onClose=${() => setCargaU(false)} onGuardar=${guardarGastoU}/>` : null}
       ${showLogin ? html`<${LoginModal} onClose=${() => setShowLogin(false)} onOk=${onLogin}/>` : null}
       ${toastMsg ? html`<div class=${'toast ' + toastMsg.k} role="status" key=${toastMsg.t}>${toastMsg.m}</div>` : null}
     </div>`;
