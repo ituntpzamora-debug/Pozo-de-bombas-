@@ -614,6 +614,11 @@ a.rail-item{text-decoration:none}
 @media(min-width:900px) and (max-width:1279px){.home-mods .mod-desc{min-height:4.5em}}
 .home-mods .mod-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(20px,2.1vw,27px)}
 @media(min-width:900px){.home-mods{grid-auto-rows:1fr}}
+
+.tabs{overflow:visible}.tabs-sub{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs-sub::-webkit-scrollbar{display:none}
+.modsel{position:relative;flex:0 0 auto;display:flex}.modbtn{background:var(--hover);box-shadow:inset 0 0 0 1px var(--stroke2);color:var(--fg)}.modbtn .car{font-size:11px;opacity:.7;transition:transform .2s}.modbtn.abierto .car{transform:rotate(180deg)}
+.modpop{position:absolute;top:calc(100% + 8px);left:0;min-width:250px;max-width:calc(100vw - 24px);max-height:60vh;overflow:auto;padding:6px;border-radius:16px;background:var(--bg);border:1px solid var(--stroke2);box-shadow:0 14px 40px rgba(0,0,0,.22);display:grid;grid-template-columns:1fr 1fr;gap:2px;z-index:900}
+.modit{display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:9px 12px;border-radius:10px;cursor:pointer;color:var(--fg);font:inherit;text-align:left;white-space:nowrap}.modit:hover{background:var(--hover)}.modit.on{background:var(--hover);font-weight:600}.modit .ok{margin-left:auto;color:#22a06b;font-size:9px}.modit svg{width:16px;height:16px;flex:none}
 </style>
 </head>
 <body>
@@ -10036,6 +10041,16 @@ window.crearModuloCambios = function (G) {
       }
       setLoaded(true);
     }, []);
+    const [modMenu, setModMenu] = useState(false);
+    const modSelRef = useRef(null);
+    useEffect(() => { setModMenu(false); }, [mod]);
+    useEffect(() => {
+      if (!modMenu) return;
+      const fuera = (e) => { if (modSelRef.current && !modSelRef.current.contains(e.target)) setModMenu(false); };
+      const esc = (e) => { if (e.key === 'Escape') setModMenu(false); };
+      document.addEventListener('pointerdown', fuera); document.addEventListener('keydown', esc);
+      return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', esc); };
+    }, [modMenu]);
     useEffect(() => { load(); }, []);
     useEffect(() => { if (loaded && store.mode === 'local') lsSet(LS_DATA, { pozos: data, bombas: rawB.bombas, mants: rawB.mants, grupos: rawG.bombas, mantsG: rawG.mants, frio: rawF.bombas, mantsF: rawF.mants, planosF: rawF.planos, ubicF: rawF.ubic }); }, [data, rawB, rawG, rawF, loaded]);
     useEffect(() => { U.loadLogo().then((l) => l && setLogoUrl(l.url)); }, []);
@@ -10415,9 +10430,12 @@ window.crearModuloCambios = function (G) {
 
       ${mod !== 'inicio' ? html`<nav class="tabs" role="tablist">
         <button class="tab tab-home" onClick=${() => setMod('inicio')} title="Volver al menú principal">${I.home}<span>Menú</span></button>
-        ${MODS.filter((x) => x.id !== mod && mod !== 'compras' && mod !== 'produccion' && mod !== 'cambios').map((x) => html`<button key=${x.id} class="tab tab-switch" onClick=${() => setMod(x.id)} title=${'Ir a ' + x.t}>${I[x.i]}<span>${x.t}</span></button>`)}
+        ${MODS.some((x) => x.id === mod) ? html`<div class="modsel" ref=${modSelRef}>
+          <button class=${'tab tab-switch modbtn' + (modMenu ? ' abierto' : '')} onClick=${() => setModMenu(!modMenu)} aria-haspopup="menu" aria-expanded=${modMenu} title="Cambiar de módulo">${I[MODS.find((x) => x.id === mod).i]}<span>${MODS.find((x) => x.id === mod).t}</span><span class="car">▾</span></button>
+          ${modMenu ? html`<div class="modpop" role="menu">${MODS.map((x) => html`<button key=${x.id} role="menuitem" class=${'modit' + (x.id === mod ? ' on' : '')} onClick=${() => { setModMenu(false); setMod(x.id); }}>${I[x.i]}<span>${x.t}</span>${x.id === mod ? html`<span class="ok">●</span>` : null}</button>`)}</div>` : null}
+        </div>` : null}
         <span class="tab-sep"></span>
-        ${tabs.map((t) => html`<button key=${t.id} role="tab" aria-selected=${t.id === curTab} class=${'tab' + (t.id === curTab ? ' on' : '')} onClick=${() => setCur(t.id)}><span class="n">${t.n}</span>${t.t}</button>`)}
+        <div class="tabs-sub">${tabs.map((t) => html`<button key=${t.id} role="tab" aria-selected=${t.id === curTab} class=${'tab' + (t.id === curTab ? ' on' : '')} onClick=${() => setCur(t.id)}><span class="n">${t.n}</span>${t.t}</button>`)}</div>
       </nav>` : null}
 
       <${Guardia} key=${'g' + mod + '/' + curTab} volver=${() => { setMod('inicio'); }}>
