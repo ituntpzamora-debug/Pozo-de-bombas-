@@ -485,7 +485,8 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;mi
 .dias.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,transparent)}
 .dias.na{color:var(--muted)}
 .hbar{display:flex;align-items:center;gap:10px}
-.uni-row{display:flex;align-items:center;gap:12px}.uni-l{width:170px;flex:none;font-size:13px;color:var(--fg)}.uni-v{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;min-width:92px;line-height:1.35}
+.uni-row{display:flex;align-items:center;gap:12px}.uni-l{width:170px;flex:none;font-size:13px;color:var(--fg);line-height:1.3}
+.uni-bars{flex:1;display:flex;flex-direction:column;gap:3px;min-width:40px}.uni-bars .hbar-t{flex:none;width:100%}.uni-v{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;min-width:92px;line-height:1.35}
 .uni-ley{gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--muted)}.uni-ley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .uni-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .uni-t{text-align:left}.uni-bar{gap:10px;flex-wrap:wrap}
@@ -7833,7 +7834,7 @@ window.TRABAJOS_BASE = {"al": "26/11/2026", "proveedores": [{"gid": "", "hoja": 
    ========================================================= */
 window.crearModuloUnitec = function (G) {
   'use strict';
-  const { html, useState, useMemo, useEffect, useRef, I, Tile, Fld, U } = G;
+  const { html, useState, useMemo, useEffect, useRef, I, Tile, Fld, ConfirmDel, U } = G;
   const nrm = (x) => String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
   const SEG_ORDEN = ['MECANICO', 'ELECTRICO/ELECTRONICO', 'CINTAS', 'INSUMO VARIOS', 'SERVICIOS DE REPARACION EXTERNOS'];
   const SEG_N = { 'MECANICO': 'Mecánico', 'ELECTRICO/ELECTRONICO': 'Eléctrico / electrónico', 'CINTAS': 'Cintas', 'INSUMO VARIOS': 'Insumos varios', 'SERVICIOS DE REPARACION EXTERNOS': 'Servicios externos', 'NO PRESUPUESTADO': 'No presupuestado' };
@@ -7906,7 +7907,7 @@ window.crearModuloUnitec = function (G) {
       const mon = txt(g('m')).toUpperCase() || 'ARS', tc = num(g('tc'));
       let u = num(g('usd'));
       if (u == null && monto != null) u = mon === 'USD' ? monto : tc ? monto / tc : null;
-      out.push({ f: fechaISO(g('f')), i: item, s: txt(g('s')).toUpperCase(), p: txt(g('p')), m: mon, monto, tc, usd: u, pc: txt(g('pc')), fac: txt(g('fac')), e: txt(g('e')), obs: txt(g('obs')), por: txt(g('por')) });
+      out.push({ fila: i + 1, f: fechaISO(g('f')), i: item, s: txt(g('s')).toUpperCase(), p: txt(g('p')), m: mon, monto, tc, usd: u, pc: txt(g('pc')), fac: txt(g('fac')), e: txt(g('e')), obs: txt(g('obs')), por: txt(g('por')) });
     }
     return out;
   }
@@ -7945,8 +7946,8 @@ window.crearModuloUnitec = function (G) {
 
   function Barras({ filas, max }) {
     return html`<div class="col" style=${{ gap: 10 }}>${filas.map(([l, vals]) => html`<div key=${l} class="uni-row">
-      <span class="lbl uni-l">${l}</span>
-      <span class="col" style=${{ gap: 3, flex: 1 }}>${vals.map(([v, c], j) => html`<span key=${j} class="hbar-t"><i style=${{ width: (max ? (v / max) * 100 : 0) + '%', background: c }}></i></span>`)}</span>
+      <span class="uni-l">${l}</span>
+      <span class="uni-bars">${vals.map(([v, c], j) => html`<span key=${j} class="hbar-t"><i style=${{ width: (max ? (v / max) * 100 : 0) + '%', background: c }}></i></span>`)}</span>
       <span class="mono uni-v">${vals.map(([v], j) => html`<span key=${j}>${usd(v)}</span>`)}</span>
     </div>`)}</div>`;
   }
@@ -7986,7 +7987,7 @@ window.crearModuloUnitec = function (G) {
   }
 
   /* ---------------- TEMPORADA ---------------- */
-  function TemporadaU({ uni, k, canEdit, conectado, onCargar }) {
+  function TemporadaU({ uni, k, canEdit, conectado, onCargar, onBorrar }) {
     const t = (uni.temporadas || []).find((x) => x.k === k);
     if (!t) return html`<div class="empty">No encontré la hoja UNITEC ${k}.</div>`;
     const c = colorT(uni, k), u = incl(t), p = totT(t), sc = u.filter((x) => !x.v).length;
@@ -7995,7 +7996,7 @@ window.crearModuloUnitec = function (G) {
     const conEjec = !!gs || esActual;
     const segs = segsDe(t.items);
     return html`<div class="bento sec">
-      ${conEjec ? html`<${Ejecucion} t=${t} gs=${gs || []} c=${c} canEdit=${canEdit} conectado=${conectado} onCargar=${onCargar} sinHoja=${!gs}/>` : html`
+      ${conEjec ? html`<${Ejecucion} t=${t} gs=${gs || []} c=${c} canEdit=${canEdit} conectado=${conectado} onCargar=${onCargar} onBorrar=${onBorrar} sinHoja=${!gs}/>` : html`
         <${Tile} c="s3" title="Presupuestado" glow=${c}><div class="big" style=${{ color: c, fontSize: 'clamp(30px,3.2vw,42px)' }}>${usd(p)}</div><div class="note">${t.tc ? 'Cotización USD ' + U.fmtN(t.tc, 0) : ''}</div><//>
         <${Tile} c="s3" title="Ítems incluidos"><div class="big" style=${{ fontSize: 'clamp(30px,3.2vw,42px)' }}>${u.length}</div><div class="note">de ${t.items.length} relevados</div><//>
         <${Tile} c="s3" title="Relevados no incluidos"><div class="big" style=${{ fontSize: 'clamp(30px,3.2vw,42px)', color: 'var(--muted)' }}>${t.items.length - u.length}</div><div class="note">quedaron afuera del presupuesto</div><//>
@@ -8013,7 +8014,7 @@ window.crearModuloUnitec = function (G) {
     </div>`;
   }
 
-  function Ejecucion({ t, gs, c, canEdit, conectado, onCargar, sinHoja }) {
+  function Ejecucion({ t, gs, c, canEdit, conectado, onCargar, onBorrar, sinHoja }) {
     const u = incl(t), p = totT(t), g = sum(gs, (x) => x.usd), np = sum(gs.filter((x) => x.s === 'NO PRESUPUESTADO'), (x) => x.usd);
     const segs = segsDe(u.concat(gs.filter((x) => x.s !== 'NO PRESUPUESTADO').map((x) => ({ s: x.s }))));
     const sp = (s) => sum(u.filter((x) => x.s === s), (x) => x.v), sg = (s) => sum(gs.filter((x) => x.s === s), (x) => x.usd);
@@ -8045,10 +8046,10 @@ window.crearModuloUnitec = function (G) {
         </tbody></table></div>` : html`<div class="empty">Todavía no hay gastos de ítems presupuestados.</div>`}
       <//>
       <${Tile} c="s12" title=${'Gastos cargados · ' + t.anio} right=${html`<span class="chip plain">${gs.length}</span>`}>
-        ${lista.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Ítem</th><th>Rubro</th><th>Proveedor</th><th>PC / OC</th><th class="num">Monto</th><th class="num">USD</th><th>Cargó</th></tr></thead><tbody>
+        ${lista.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Ítem</th><th>Rubro</th><th>Proveedor</th><th>PC / OC</th><th class="num">Monto</th><th class="num">USD</th><th>Cargó</th>${canEdit && conectado ? html`<th></th>` : null}</tr></thead><tbody>
           ${lista.slice(0, n).map((r, j) => html`<tr key=${j}><td class="mono" style=${{ whiteSpace: 'nowrap' }}>${U.fmtF ? U.fmtF(r.f) : r.f}</td><td>${r.i}${r.obs ? html`<div class="lbl">${r.obs}</div>` : null}</td>
             <td>${r.s === 'NO PRESUPUESTADO' ? html`<span class="chip warn"><i></i>No presup.</span>` : segN(r.s)}</td><td>${r.p}</td><td class="mono" style=${{ whiteSpace: 'nowrap' }}>${r.pc || '—'}</td>
-            <td class="num mono" style=${{ whiteSpace: 'nowrap' }}>${r.monto != null ? r.m + ' ' + usd2(r.monto) : '—'}</td><td class="num mono">${usd2(r.usd)}</td><td>${r.por}</td></tr>`)}
+            <td class="num mono" style=${{ whiteSpace: 'nowrap' }}>${r.monto != null ? r.m + ' ' + usd2(r.monto) : '—'}</td><td class="num mono">${usd2(r.usd)}</td><td>${r.por}</td>${canEdit && conectado ? html`<td style=${{ whiteSpace: 'nowrap' }}>${r.fila ? html`<${ConfirmDel} onYes=${() => onBorrar(t.k, r)}/>` : null}</td>` : null}</tr>`)}
         </tbody></table></div>
         ${lista.length > n ? html`<button class="btn btn-sm" style=${{ marginTop: 10 }} onClick=${() => setN(n + 50)}>Ver más</button>` : null}`
         : html`<div class="empty">Todavía no se cargaron gastos en esta temporada.</div>`}
@@ -8649,6 +8650,7 @@ window.crearModuloCambios = function (G) {
           return j;
         },
         unitecGasto: (session, d) => post(Object.assign({ action: 'unitecGasto', session }, d)),
+        unitecBorrar: (session, d) => post(Object.assign({ action: 'unitecBorrar', session }, d)),
         subirOT: (session, d) => post(Object.assign({ action: 'subirOT', session }, d)),
         quitarOT: (session, key, url) => post({ action: 'quitarOT', session, key, url }),
         async plano(id) {
@@ -10100,6 +10102,17 @@ window.crearModuloCambios = function (G) {
         setUni((c) => Object.assign({}, c, { cargando: false, error: (e1 ? e1.message + ' · ' : '') + (err.message || String(err)) }));
       }
     }, []);
+    const borrarGastoU = async (k, g) => {
+      try {
+        await store.unitecBorrar(adminRef.current && adminRef.current.session, { temporada: k, fila: g.fila, item: g.i, monto: g.monto, fecha: g.f });
+        toast('Gasto borrado de GASTOS ' + k + '.');
+        cargarUni();
+      } catch (err) {
+        console.error(err);
+        if (/desconocida/i.test(err.message || '')) toast('Para borrar desde acá hay que pegar el Code.gs nuevo y publicar una nueva versión.', 'bad');
+        else authFail(err);
+      }
+    };
     const guardarGastoU = async (d) => {
       try {
         const r = await store.unitecGasto(adminRef.current && adminRef.current.session, d);
@@ -10258,7 +10271,7 @@ window.crearModuloCambios = function (G) {
     const onLogin = (s) => { lsSet(LS_ADMIN, s); setAdmin(s); setShowLogin(false); toast('Hola, ' + s.user + '. Ya podés cargar y modificar datos.'); };
     const logout = () => { borrarSesion(); setAdmin(null); toast('Sesión cerrada. Quedaste en modo lectura.'); };
 
-    const UTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }].concat((uni.temporadas || []).map((x, i) => ({ id: 't' + x.k, n: String(i + 2).padStart(2, '0'), t: 'Temporada ' + x.anio })));
+    const UTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }].concat((uni.temporadas || []).map((x, i) => ({ id: 't' + x.k, n: String(i + 2).padStart(2, '0'), t: 'Temp ' + x.k })));
     const tabs = mod === 'bombas' ? BTABS : mod === 'grupos' ? GTABS : mod === 'frio' ? FTABS : mod === 'compras' ? CTABS : mod === 'produccion' ? PTABS : mod === 'trabajos' ? TTABS : mod === 'unitec' ? UTABS : mod === 'cambios' ? CMTABS : TABS;
     const curTab = mod === 'bombas' ? btab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'unitec' ? utab : mod === 'cambios' ? 'historial' : tab;
     const setCur = mod === 'bombas' ? setBtab : mod === 'grupos' ? setGtab : mod === 'frio' ? setFtab : mod === 'compras' ? setCtab : mod === 'produccion' ? setPtab : mod === 'trabajos' ? setTtab : mod === 'unitec' ? setUtab : mod === 'cambios' ? (() => {}) : setTab;
@@ -10428,7 +10441,7 @@ window.crearModuloCambios = function (G) {
         ${mod === 'unitec' && uni.error ? html`<div class="aviso-err"><b>No se pudo leer el presupuesto UNITEC:</b> ${uni.error}.${(uni.temporadas || []).length ? ' Se muestra la última copia guardada (' + (uni.al || 'sin fecha') + ').' : ''} <button class="btn btn-sm" onClick=${() => cargarUni(true)}>Reintentar</button></div>` : null}
         ${mod === 'unitec' && !uni.error && uni.aviso ? html`<div class="aviso-err"><b>Aviso:</b> ${uni.aviso}.</div>` : null}
         ${mod === 'unitec' && UN && utab === 'resumen' ? html`<${UN.ResumenU} uni=${uni} verT=${(k) => setUtab('t' + k)}/>` : null}
-        ${mod === 'unitec' && UN && utab !== 'resumen' ? html`<${UN.TemporadaU} key=${utab} uni=${uni} k=${utab.slice(1)} canEdit=${!!admin} conectado=${store.mode === 'sheets' && !!uni.escritura} onCargar=${() => setCargaU(true)}/>` : null}
+        ${mod === 'unitec' && UN && utab !== 'resumen' ? html`<${UN.TemporadaU} key=${utab} uni=${uni} k=${utab.slice(1)} canEdit=${!!admin} conectado=${store.mode === 'sheets' && !!uni.escritura} onCargar=${() => setCargaU(true)} onBorrar=${borrarGastoU}/>` : null}
         ${mod === 'cambios' && cmb.error ? html`<div class="aviso-err"><b>No se pudo leer el registro de cambios:</b> ${cmb.error}.${cmb.cambios && cmb.cambios.length ? ' Se muestra la última copia guardada.' : ''} Para tenerlo hay que pegar el Code.gs nuevo, correr setup y publicar una nueva versión. <button class="btn btn-sm" onClick=${() => cargarCambios(true)}>Reintentar</button></div>` : null}
         ${mod === 'cambios' && CB ? html`<${CB.CambiosV} data=${cmb}/>` : null}
         ${mod === 'produccion' && prod.error ? html`<div class="aviso-err"><b>No se pudo leer la hoja de producción:</b> ${prod.error}. Se muestra la última copia guardada (${prod.al || 'sin fecha'}).
