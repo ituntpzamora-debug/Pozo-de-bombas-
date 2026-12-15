@@ -68,6 +68,28 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opa
 a{color:var(--aqua);text-decoration:none}
 a:hover{text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit}
+/* ===== Ingreso: engranajes ===== */
+.intro{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--bg);cursor:pointer;transition:opacity .55s ease,visibility .55s ease}
+.intro::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(var(--stroke) 1px,transparent 1px),linear-gradient(90deg,var(--stroke) 1px,transparent 1px);background-size:32px 32px;
+  -webkit-mask-image:radial-gradient(circle at 50% 45%,#000 0,transparent 62%);mask-image:radial-gradient(circle at 50% 45%,#000 0,transparent 62%)}
+.intro.out{opacity:0;visibility:hidden}
+.intro-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px;padding:24px;animation:intro-up .7s cubic-bezier(.2,.8,.2,1) both}
+.intro svg{width:min(300px,70vw);height:auto;overflow:visible}
+.intro .gA{fill:var(--lime);filter:drop-shadow(0 0 14px var(--accent-soft))}
+.intro .gB{fill:var(--aqua);filter:drop-shadow(0 0 14px rgba(95,227,207,.18))}
+.intro .rA{animation:intro-cw 3.5s linear infinite}
+.intro .rB{animation:intro-ccw 2.45s linear infinite}
+.intro .rA,.intro .rB{transform-box:view-box;transform-origin:0 0}
+.intro-t{font-family:var(--f-disp);font-size:20px;font-weight:600;letter-spacing:-.01em;color:var(--fg);text-align:center}
+.intro-s{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);text-align:center}
+.intro-bar{width:180px;height:2px;border-radius:2px;background:var(--stroke2);overflow:hidden}
+.intro-bar i{display:block;height:100%;width:40%;border-radius:2px;background:linear-gradient(90deg,var(--g1),var(--g2));animation:intro-bar 1.3s ease-in-out infinite}
+@keyframes intro-cw{to{transform:rotate(360deg)}}
+@keyframes intro-ccw{to{transform:rotate(-360deg)}}
+@keyframes intro-bar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@keyframes intro-up{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.intro .rA,.intro .rB,.intro-bar i,.intro-in{animation:none}}
 .boot{display:grid;place-items:center;min-height:100vh;color:var(--muted);font-family:var(--f-mono)}
 .mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
 .disp{font-family:var(--f-disp);letter-spacing:-.015em}
@@ -623,8 +645,65 @@ a.rail-item{text-decoration:none}
 </head>
 <body>
 <div id="root">
-  <div class="boot">Cargando pozos…</div>
+  <div class="boot">Cargando…</div>
 </div>
+<div class="intro" id="intro" role="status" aria-label="Cargando la aplicación" title="Tocá para entrar">
+  <div class="intro-in">
+    <svg id="intro-gears" viewBox="0 0 300 220" aria-hidden="true"></svg>
+    <div>
+      <div class="intro-t">Ingeniería Industrial</div>
+      <div class="intro-s">Grupo MP · pozos · bombas · grupos · frío</div>
+    </div>
+    <div class="intro-bar"><i></i></div>
+  </div>
+</div>
+<script>/* Pantalla de ingreso: dos engranajes que engranan (mismo módulo; 10 y 7 dientes → velocidades en razón 10:7) */
+(function () {
+  var intro = document.getElementById('intro'), svg = document.getElementById('intro-gears');
+  if (!intro || !svg) return;
+  try { var tema = localStorage.getItem('pozos-gmp-tema'); if (tema) document.documentElement.setAttribute('data-theme', tema); } catch (e) {}  // mismo tema que eligió el usuario, sin parpadeo
+  var NS = 'http://www.w3.org/2000/svg', M = 11;             // módulo del diente
+  function gear(n, holes) {                                      // perfil trapezoidal, diente centrado en el ángulo 0
+    var r = M * n / 2, ra = r + 0.75 * M, rf = r - 0.85 * M, p = 2 * Math.PI / n, d = '';
+    var tf = p * 0.28, ta = p * 0.17;                             // medio ancho angular en raíz y en punta
+    for (var k = 0; k < n; k++) {
+      var c = k * p, pts = [[rf, c - p / 2], [rf, c - tf], [ra, c - ta], [ra, c + ta], [rf, c + tf]];
+      pts.forEach(function (q, i) {
+        var x = (q[0] * Math.cos(q[1])).toFixed(2), y = (q[0] * Math.sin(q[1])).toFixed(2);
+        d += (k === 0 && i === 0 ? 'M' : 'L') + x + ' ' + y;
+      });
+    }
+    d += 'Z';
+    var ho = rf * 0.16;                           // aligeramientos (agujeros) y eje
+    for (var h = 0; h < holes; h++) {
+      var a = h * 2 * Math.PI / holes + Math.PI / holes, cx = (rf * 0.56) * Math.cos(a), cy = (rf * 0.56) * Math.sin(a), rr = rf * (holes > 4 ? 0.2 : 0.24);
+      d += 'M' + (cx + rr).toFixed(2) + ' ' + cy.toFixed(2) + 'a' + rr.toFixed(2) + ' ' + rr.toFixed(2) + ' 0 1 0 ' + (-2 * rr).toFixed(2) + ' 0a' + rr.toFixed(2) + ' ' + rr.toFixed(2) + ' 0 1 0 ' + (2 * rr).toFixed(2) + ' 0Z';
+    }
+    d += 'M' + ho.toFixed(2) + ' 0a' + ho.toFixed(2) + ' ' + ho.toFixed(2) + ' 0 1 0 ' + (-2 * ho).toFixed(2) + ' 0a' + ho.toFixed(2) + ' ' + ho.toFixed(2) + ' 0 1 0 ' + (2 * ho).toFixed(2) + ' 0Z';
+    return { d: d, r: r };
+  }
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+  var A = gear(10, 5), B = gear(7, 4), phi = -36 * Math.PI / 180, dist = A.r + B.r + 1.5;
+  var ax = 108, ay = 132, bx = ax + dist * Math.cos(phi), by = ay + dist * Math.sin(phi);
+  // A tiene un diente en -36° (apunta a B); B se gira 15.43° para presentar un hueco hacia A
+  var gA = el('g', { transform: 'translate(' + ax + ' ' + ay + ')' }, svg);
+  el('path', { d: A.d, 'class': 'gA', 'fill-rule': 'evenodd' }, el('g', { 'class': 'rA' }, gA));
+  var gB = el('g', { transform: 'translate(' + bx.toFixed(2) + ' ' + by.toFixed(2) + ') rotate(15.43)' }, svg);
+  el('path', { d: B.d, 'class': 'gB', 'fill-rule': 'evenodd' }, el('g', { 'class': 'rB' }, gB));
+  // el giro de .rA/.rB es alrededor de (0,0) del grupo trasladado = eje de cada engranaje
+
+  var t0 = Date.now(), MIN = 2400, done = false;
+  function hide() {
+    if (done) return; done = true;
+    intro.classList.add('out');
+    setTimeout(function () { if (intro.parentNode) intro.parentNode.removeChild(intro); }, 650);
+  }
+  intro.addEventListener('click', hide);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') hide(); });
+  window.__introListo = function () { setTimeout(hide, Math.max(0, MIN - (Date.now() - t0))); };
+  setTimeout(hide, 9000);                                        // por las dudas, nunca queda trabada
+})();
+</script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -10515,9 +10594,11 @@ window.crearModuloCambios = function (G) {
   const root = document.getElementById('root');
   if (!window.React || !window.ReactDOM || !window.htm) {
     root.innerHTML = '<div class="boot">No se pudieron cargar las librerías. Revisá la conexión a internet y recargá.</div>';
+    if (window.__introListo) window.__introListo();
     return;
   }
   ReactDOM.createRoot(root).render(html`<${App}/>`);
+  if (window.__introListo) window.__introListo();
 })();
 
 </script>
