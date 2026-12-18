@@ -78,8 +78,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .intro svg{width:min(300px,70vw);height:auto;overflow:visible}
 .intro .gA{fill:var(--lime);filter:drop-shadow(0 0 14px var(--accent-soft))}
 .intro .gB{fill:var(--aqua);filter:drop-shadow(0 0 14px rgba(95,227,207,.18))}
-.intro .rA{animation:intro-cw 3.5s linear infinite}
-.intro .rB{animation:intro-ccw 2.45s linear infinite}
+.intro .rA{animation:intro-cw 4s linear infinite}
+.intro .rB{animation:intro-ccw 2.5s linear infinite}
 .intro .rA,.intro .rB{transform-box:view-box;transform-origin:0 0}
 .intro-t{font-family:var(--f-disp);font-size:20px;font-weight:600;letter-spacing:-.01em;color:var(--fg);text-align:center}
 .intro-s{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);text-align:center}
@@ -657,38 +657,51 @@ a.rail-item{text-decoration:none}
     <div class="intro-bar"><i></i></div>
   </div>
 </div>
-<script>/* Pantalla de ingreso: dos engranajes que engranan (mismo módulo; 10 y 7 dientes → velocidades en razón 10:7) */
+<script>/* Pantalla de ingreso: dos engranajes que engranan (mismo módulo, perfil de evolvente; 16 y 10 dientes → velocidades en razón 16:10) */
 (function () {
   var intro = document.getElementById('intro'), svg = document.getElementById('intro-gears');
   if (!intro || !svg) return;
   try { var tema = localStorage.getItem('pozos-gmp-tema'); if (tema) document.documentElement.setAttribute('data-theme', tema); } catch (e) {}  // mismo tema que eligió el usuario, sin parpadeo
-  var NS = 'http://www.w3.org/2000/svg', M = 11;             // módulo del diente
-  function gear(n, holes) {                                      // perfil trapezoidal, diente centrado en el ángulo 0
-    var r = M * n / 2, ra = r + 0.75 * M, rf = r - 0.85 * M, p = 2 * Math.PI / n, d = '';
-    var tf = p * 0.28, ta = p * 0.17;                             // medio ancho angular en raíz y en punta
+  var NS = 'http://www.w3.org/2000/svg', M = 6.8, PA = 20 * Math.PI / 180, JUEGO = 0.25;   // módulo, ángulo de presión 20°, juego entre dientes
+  function gear(n, holes) {                                      // dientes con perfil de evolvente (como un engranaje real), centrado en el ángulo 0
+    var r = M * n / 2, rb = r * Math.cos(PA), ra = r + M, rf = r - 1.25 * M, p = 2 * Math.PI / n, d = '';
+    var inv = function (a) { return Math.tan(a) - a; };
+    var psiP = Math.PI / (2 * n) - JUEGO / r;                    // medio espesor angular sobre el diámetro primitivo
+    var r0 = Math.max(rb, rf), S = 8, flanco = [];
+    for (var i = 0; i <= S; i++) { var R = r0 + (ra - r0) * i / S; flanco.push([R, psiP + inv(PA) - inv(Math.acos(Math.min(1, rb / R)))]); }
+    var pts = [];
     for (var k = 0; k < n; k++) {
-      var c = k * p, pts = [[rf, c - p / 2], [rf, c - tf], [ra, c - ta], [ra, c + ta], [rf, c + tf]];
-      pts.forEach(function (q, i) {
-        var x = (q[0] * Math.cos(q[1])).toFixed(2), y = (q[0] * Math.sin(q[1])).toFixed(2);
-        d += (k === 0 && i === 0 ? 'M' : 'L') + x + ' ' + y;
-      });
+      var c = k * p, h0 = flanco[0][1];
+      pts.push([rf, c - p / 2], [rf, c - h0 - 0.04]);
+      if (rb > rf) pts.push([rb, c - h0]);
+      for (i = 0; i <= S; i++) pts.push([flanco[i][0], c - flanco[i][1]]);
+      for (i = S; i >= 0; i--) pts.push([flanco[i][0], c + flanco[i][1]]);
+      if (rb > rf) pts.push([rb, c + h0]);
+      pts.push([rf, c + h0 + 0.04]);
     }
+    pts.forEach(function (q, j) { d += (j ? 'L' : 'M') + (q[0] * Math.cos(q[1])).toFixed(2) + ' ' + (q[0] * Math.sin(q[1])).toFixed(2); });
     d += 'Z';
-    var ho = rf * 0.16;                           // aligeramientos (agujeros) y eje
+    var ro = rf * 0.77, ri = rf * 0.36, w = rf * 0.11;          // llanta, cubo y rayos (alma calada)
     for (var h = 0; h < holes; h++) {
-      var a = h * 2 * Math.PI / holes + Math.PI / holes, cx = (rf * 0.56) * Math.cos(a), cy = (rf * 0.56) * Math.sin(a), rr = rf * (holes > 4 ? 0.2 : 0.24);
-      d += 'M' + (cx + rr).toFixed(2) + ' ' + cy.toFixed(2) + 'a' + rr.toFixed(2) + ' ' + rr.toFixed(2) + ' 0 1 0 ' + (-2 * rr).toFixed(2) + ' 0a' + rr.toFixed(2) + ' ' + rr.toFixed(2) + ' 0 1 0 ' + (2 * rr).toFixed(2) + ' 0Z';
+      var a1 = h * 2 * Math.PI / holes, a2 = a1 + 2 * Math.PI / holes;
+      var o1 = a1 + w / ro, o2 = a2 - w / ro, i1 = a1 + w / ri, i2 = a2 - w / ri;
+      d += 'M' + (ro * Math.cos(o1)).toFixed(2) + ' ' + (ro * Math.sin(o1)).toFixed(2)
+        + 'A' + ro.toFixed(2) + ' ' + ro.toFixed(2) + ' 0 0 1 ' + (ro * Math.cos(o2)).toFixed(2) + ' ' + (ro * Math.sin(o2)).toFixed(2)
+        + 'L' + (ri * Math.cos(i2)).toFixed(2) + ' ' + (ri * Math.sin(i2)).toFixed(2)
+        + 'A' + ri.toFixed(2) + ' ' + ri.toFixed(2) + ' 0 0 0 ' + (ri * Math.cos(i1)).toFixed(2) + ' ' + (ri * Math.sin(i1)).toFixed(2) + 'Z';
     }
-    d += 'M' + ho.toFixed(2) + ' 0a' + ho.toFixed(2) + ' ' + ho.toFixed(2) + ' 0 1 0 ' + (-2 * ho).toFixed(2) + ' 0a' + ho.toFixed(2) + ' ' + ho.toFixed(2) + ' 0 1 0 ' + (2 * ho).toFixed(2) + ' 0Z';
+    var rj = rf * 0.14, kw = rj * 0.45;                          // agujero del eje con chavetero
+    d += 'M' + (-kw).toFixed(2) + ' ' + (-Math.sqrt(rj * rj - kw * kw)).toFixed(2) + 'L' + (-kw).toFixed(2) + ' ' + (-rj * 1.45).toFixed(2) + 'L' + kw.toFixed(2) + ' ' + (-rj * 1.45).toFixed(2) + 'L' + kw.toFixed(2) + ' ' + (-Math.sqrt(rj * rj - kw * kw)).toFixed(2)
+      + 'A' + rj.toFixed(2) + ' ' + rj.toFixed(2) + ' 0 1 1 ' + (-kw).toFixed(2) + ' ' + (-Math.sqrt(rj * rj - kw * kw)).toFixed(2) + 'Z';
     return { d: d, r: r };
   }
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
-  var A = gear(10, 5), B = gear(7, 4), phi = -36 * Math.PI / 180, dist = A.r + B.r + 1.5;
-  var ax = 108, ay = 132, bx = ax + dist * Math.cos(phi), by = ay + dist * Math.sin(phi);
-  // A tiene un diente en -36° (apunta a B); B se gira 15.43° para presentar un hueco hacia A
+  var A = gear(16, 6), B = gear(10, 5), phi = -22.5 * Math.PI / 180, dist = A.r + B.r + 0.4;
+  var ax = 104, ay = 128, bx = ax + dist * Math.cos(phi), by = ay + dist * Math.sin(phi);
+  // A tiene un diente en -22.5° (apunta a B); B se gira 31.5° para presentar un hueco hacia A
   var gA = el('g', { transform: 'translate(' + ax + ' ' + ay + ')' }, svg);
   el('path', { d: A.d, 'class': 'gA', 'fill-rule': 'evenodd' }, el('g', { 'class': 'rA' }, gA));
-  var gB = el('g', { transform: 'translate(' + bx.toFixed(2) + ' ' + by.toFixed(2) + ') rotate(15.43)' }, svg);
+  var gB = el('g', { transform: 'translate(' + bx.toFixed(2) + ' ' + by.toFixed(2) + ') rotate(31.5)' }, svg);
   el('path', { d: B.d, 'class': 'gB', 'fill-rule': 'evenodd' }, el('g', { 'class': 'rB' }, gB));
   // el giro de .rA/.rB es alrededor de (0,0) del grupo trasladado = eje de cada engranaje
 
