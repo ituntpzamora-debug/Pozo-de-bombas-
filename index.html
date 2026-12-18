@@ -81,15 +81,19 @@ button,input,select,textarea{font:inherit;color:inherit}
 .intro .rA{animation:intro-cw 4s linear infinite}
 .intro .rB{animation:intro-ccw 2.5s linear infinite}
 .intro .rA,.intro .rB{transform-box:view-box;transform-origin:0 0}
-.intro-t{font-family:var(--f-disp);font-size:20px;font-weight:600;letter-spacing:-.01em;color:var(--fg);text-align:center}
-.intro-s{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);text-align:center}
+.intro-id{display:flex;align-items:center;gap:14px;animation:intro-up .7s .25s cubic-bezier(.2,.8,.2,1) both}
+.intro-logo{flex:none;width:46px;height:46px;border-radius:14px;background:var(--plate);border:1px solid var(--plate-bd);display:grid;place-items:center;box-shadow:0 6px 18px -8px rgba(0,0,0,.45)}
+.intro-logo img{width:34px;height:34px;object-fit:contain;display:block}
+.intro-t{font-family:var(--f-disp);font-size:20px;font-weight:600;letter-spacing:-.01em;color:var(--fg);line-height:1.2}
+.intro-s{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:3px}
 .intro-bar{width:180px;height:2px;border-radius:2px;background:var(--stroke2);overflow:hidden}
 .intro-bar i{display:block;height:100%;width:40%;border-radius:2px;background:linear-gradient(90deg,var(--g1),var(--g2));animation:intro-bar 1.3s ease-in-out infinite}
 @keyframes intro-cw{to{transform:rotate(360deg)}}
 @keyframes intro-ccw{to{transform:rotate(-360deg)}}
 @keyframes intro-bar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 @keyframes intro-up{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.intro .rA,.intro .rB,.intro-bar i,.intro-in{animation:none}}
+@media (max-width:440px){.intro-s{letter-spacing:.06em}}
+@media (prefers-reduced-motion: reduce){.intro .rA,.intro .rB,.intro-bar i,.intro-in,.intro-id{animation:none}}
 .boot{display:grid;place-items:center;min-height:100vh;color:var(--muted);font-family:var(--f-mono)}
 .mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
 .disp{font-family:var(--f-disp);letter-spacing:-.015em}
@@ -650,9 +654,12 @@ a.rail-item{text-decoration:none}
 <div class="intro" id="intro" role="status" aria-label="Cargando la aplicación" title="Tocá para entrar">
   <div class="intro-in">
     <svg id="intro-gears" viewBox="0 0 300 220" aria-hidden="true"></svg>
-    <div>
-      <div class="intro-t">Ingeniería Industrial</div>
-      <div class="intro-s">Grupo MP · pozos · bombas · grupos · frío</div>
+    <div class="intro-id">
+      <span class="intro-logo"><img id="intro-logo" alt="Grupo MP"></span>
+      <div>
+        <div class="intro-t">Ingeniería Industrial</div>
+        <div class="intro-s">Grupo MP · pozos · bombas · grupos · frío</div>
+      </div>
     </div>
     <div class="intro-bar"><i></i></div>
   </div>
@@ -661,6 +668,8 @@ a.rail-item{text-decoration:none}
 (function () {
   var intro = document.getElementById('intro'), svg = document.getElementById('intro-gears');
   if (!intro || !svg) return;
+  var ic = document.querySelector('link[rel="icon"]'), logo = document.getElementById('intro-logo');  // el ícono de la página es el logo de la empresa
+  if (logo) { if (ic && ic.href) logo.src = ic.href; else logo.parentNode.style.display = 'none'; }
   try { var tema = localStorage.getItem('pozos-gmp-tema'); if (tema) document.documentElement.setAttribute('data-theme', tema); } catch (e) {}  // mismo tema que eligió el usuario, sin parpadeo
   var NS = 'http://www.w3.org/2000/svg', M = 6.8, PA = 20 * Math.PI / 180, JUEGO = 0.25;   // módulo, ángulo de presión 20°, juego entre dientes
   function gear(n, holes) {                                      // dientes con perfil de evolvente (como un engranaje real), centrado en el ángulo 0
