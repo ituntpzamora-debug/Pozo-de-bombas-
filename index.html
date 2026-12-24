@@ -522,6 +522,25 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;mi
 .uni-chk{display:flex;gap:8px;align-items:center;font-size:13px}
 @media(min-width:760px){.filters.uni-f{grid-template-columns:2fr 1fr 1fr 1fr}}
 @media(max-width:600px){.uni-g{grid-template-columns:1fr}.uni-l{width:110px}}
+/* UNITEC: acceso con miniatura y visor 3D de la máquina */
+.uni-3d{position:relative;z-index:2;display:flex;align-items:center;gap:10px;width:100%;margin:0 0 16px;padding:7px 12px 7px 7px;border-radius:14px;border:1px solid var(--stroke2);background:var(--inset);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.uni-3d:hover{border-color:var(--accent)}
+.uni-3d img{flex:none;width:112px;height:56px;object-fit:contain;border-radius:9px;background:var(--hover)}
+.uni-3d b{flex:1;min-width:0;font-weight:600;font-size:13.5px;line-height:1.3}.uni-3d i{font-style:normal;color:var(--accent)}
+.con-atajo .mod-desc{min-height:0}
+/* Con lugar, el acceso va a la derecha del título: la tarjeta queda del mismo alto que las demás */
+@media(min-width:640px){.uni-3d{position:absolute;right:24px;top:84px;width:240px;margin:0}
+  .con-atajo .mod-t,.con-atajo .mod-desc{padding-right:250px}.con-atajo .mod-desc{min-height:3em}}
+@media(min-width:900px) and (max-width:1279px){.uni-3d{flex-wrap:wrap;gap:4px 6px;width:138px;padding:6px 8px}.uni-3d img{width:100%;height:46px}.uni-3d b{font-size:11.5px}
+  .con-atajo .mod-t,.con-atajo .mod-desc{padding-right:146px}}
+.mod-tapa{position:absolute;inset:0;z-index:1;border:0;padding:0;background:none;border-radius:inherit;cursor:pointer}
+.uni-mini{display:block;width:100%;height:96px;object-fit:contain;margin:8px 0 4px}
+.uni-3dh{gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.uni-visor{position:relative;height:72vh;min-height:380px;border-radius:16px;border:1px solid var(--stroke);background:var(--inset);overflow:hidden}
+.uni-visor canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.uni-visor canvas:active{cursor:grabbing}
+.uni-visor .empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px}
+.uni-zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+@media(max-width:600px){.uni-visor{height:44vh;min-height:300px}}
 .hbar-t{flex:1;height:10px;border-radius:6px;background:var(--inset);overflow:hidden;display:block}
 .hbar-t i{display:block;height:100%;border-radius:6px;min-width:2px}
 .hbar-t i.ok{background:var(--ok)}.hbar-t i.lime{background:var(--lime)}.hbar-t i.warn{background:var(--amber)}.hbar-t i.bad{background:var(--bad)}
@@ -8059,8 +8078,141 @@ window.crearModuloUnitec = function (G) {
   }
   const Leyenda = ({ items }) => html`<div class="row uni-ley">${items.map(([n, c]) => html`<span key=${n}><i style=${{ background: c }}></i>${n}</span>`)}</div>`;
 
+  /* ---------------- BOM DE LA MÁQUINA (modelo 3D) ----------------
+     claude.ai no deja mostrar su página adentro de otra: acá se dibuja una copia del modelo (assets/unitec-3d.js).
+     El dibujo y el modelo se descargan recién al abrir la pestaña. */
+  const URL_3D = 'https://claude.ai/artifact/4eCPxtvwNZ6aSaLDCuAzPt';
+  const MINI_3D = 'assets/unitec-mini.webp';
+  const pedidos = {};
+  const cargarJS = (src) => pedidos[src] || (pedidos[src] = new Promise((ok, mal) => {
+    const e = document.createElement('script');
+    e.src = src; e.onload = ok;
+    e.onerror = () => { delete pedidos[src]; e.remove(); mal(new Error('no se pudo descargar ' + src)); };
+    document.head.appendChild(e);
+  }));
+
+  // Dibuja el modelo en el canvas. Solo redibuja cuando algo cambia (no gasta batería si está quieto).
+  function montarVisor(caja, canvas) {
+    const T = window.THREE, M = window.UNITEC_3D;
+    const rend = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const esc = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 10, 200000);
+    cam.up.set(0, 0, 1);
+    const cielo = new T.HemisphereLight(0xffffff, 0x8a9094, 2.2); cielo.position.set(0, 0, 1); esc.add(cielo);
+    const sol = new T.DirectionalLight(0xffffff, 2.2); esc.add(sol, sol.target);
+
+    const txt = atob(M.bin), b = new Uint8Array(txt.length);
+    for (let i = 0; i < txt.length; i++) b[i] = txt.charCodeAt(i);
+    // Cada forma: [inicio, vértices, índices, mínimo (mm), paso (mm)] → posiciones de 16 bits, índices y normales de 8 bits.
+    const geos = M.formas.map(([o, nv, ni, min, paso]) => {
+      const q = new Uint16Array(b.buffer, o, nv * 3), pos = new Float32Array(nv * 3);
+      for (let i = 0; i < pos.length; i++) pos[i] = min[i % 3] + q[i] * paso;
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new T.BufferAttribute(new Int8Array(b.buffer, o + nv * 6 + ni * 2, nv * 3), 3, true));
+      g.setIndex(new T.BufferAttribute(new Uint16Array(b.buffer, o + nv * 6, ni), 1));
+      return g;
+    });
+    const mats = {}, caja3 = new T.Box3(), esquinas = [];
+    M.piezas.forEach(([f, color, m]) => {
+      const mat = mats[color] || (mats[color] = new T.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, side: T.DoubleSide }));
+      const p = new T.Mesh(geos[f], mat);
+      p.matrixAutoUpdate = false; p.matrix.fromArray(m);
+      esc.add(p);
+      const bb = new T.Box3().setFromObject(p); caja3.union(bb);
+      for (let i = 0; i < 8; i++) esquinas.push(new T.Vector3(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z));
+    });
+    const centro = caja3.getCenter(new T.Vector3()), largo = caja3.getSize(new T.Vector3()).length();
+    sol.position.copy(centro).add(new T.Vector3(-0.5, -1, 1.4).multiplyScalar(largo)); sol.target.position.copy(centro);
+    cam.near = largo / 500; cam.far = largo * 12;
+
+    const ctl = new T.OrbitControls(cam, canvas);
+    ctl.minDistance = largo / 60; ctl.maxDistance = largo * 5;
+    ctl.enableZoom = false;                                    // la rueda recién acerca después de tocar el modelo, para no trabar la página
+    const activar = () => { ctl.enableZoom = true; }, soltar = () => { ctl.enableZoom = false; };
+    canvas.addEventListener('pointerdown', activar, true);
+    caja.addEventListener('pointerleave', soltar);
+
+    let pend = 0;
+    const dibujar = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; rend.render(esc, cam); }); };
+    ctl.addEventListener('change', dibujar);
+    // Vista general: centrada en lo que se ve y a la distancia justa para que entre toda la máquina.
+    const dir = new T.Vector3(-0.55, -1, 0.62).normalize();
+    const vistaGeneral = () => {
+      cam.position.copy(centro).add(dir); cam.lookAt(centro); cam.updateMatrixWorld();
+      const x = new T.Vector3(), y = new T.Vector3(), z = new T.Vector3(); cam.matrixWorld.extractBasis(x, y, z);
+      const tv = Math.tan((cam.fov * Math.PI) / 360), th = tv * cam.aspect, meta = centro.clone();
+      let d = largo;
+      for (let n = 0; n < 6; n++) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;   // qué parte de la pantalla ocupa (de -1 a 1)
+        esquinas.forEach((e) => {
+          const v = e.clone().sub(meta), f = d - v.dot(z), px = v.dot(x) / f / th, py = v.dot(y) / f / tv;
+          x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+        });
+        meta.addScaledVector(x, ((x0 + x1) / 2) * d * th).addScaledVector(y, ((y0 + y1) / 2) * d * tv);
+        d *= Math.max(x1 - x0, y1 - y0) / 2 / 0.92;
+      }
+      cam.position.copy(meta).addScaledVector(dir, d);
+      ctl.target.copy(meta); ctl.update(); dibujar();
+    };
+    const acercar = (k) => {
+      const v = cam.position.clone().sub(ctl.target);
+      v.setLength(Math.min(ctl.maxDistance, Math.max(ctl.minDistance, v.length() * k)));
+      cam.position.copy(ctl.target).add(v); ctl.update(); dibujar();
+    };
+    let tocado = false;
+    ctl.addEventListener('start', () => { tocado = true; });
+    const medir = () => {
+      const w = caja.clientWidth, h = caja.clientHeight; if (!w || !h) return;
+      rend.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+      if (tocado) dibujar(); else vistaGeneral();
+    };
+    const ro = new ResizeObserver(medir); ro.observe(caja); medir();
+    return {
+      vistaGeneral: () => { tocado = false; vistaGeneral(); }, acercar: (k) => { tocado = true; acercar(k); },
+      cerrar: () => {
+        cancelAnimationFrame(pend); ro.disconnect(); ctl.dispose();
+        canvas.removeEventListener('pointerdown', activar, true); caja.removeEventListener('pointerleave', soltar);
+        geos.forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose());
+        rend.dispose(); rend.forceContextLoss();
+      },
+    };
+  }
+
+  function BomU() {
+    const caja = useRef(null), canvas = useRef(null), visor = useRef(null);
+    const [est, setEst] = useState('cargando');                // cargando · listo · error
+    useEffect(() => {
+      let vivo = true;
+      Promise.all([cargarJS('js/three.min.js'), cargarJS('assets/unitec-3d.js')]).then(() => {
+        if (!vivo) return;
+        visor.current = montarVisor(caja.current, canvas.current);
+        setEst('listo');
+      }).catch((err) => { console.warn('Modelo 3D:', err); if (vivo) setEst('error'); });
+      return () => { vivo = false; if (visor.current) { visor.current.cerrar(); visor.current = null; } };
+    }, []);
+    const original = (txt, cls) => html`<a class=${'btn ' + (cls || '')} href=${URL_3D} target="_blank" rel="noopener">${txt}</a>`;
+    return html`<div class="bento sec"><${Tile} c="s12 static" title="BOM de la máquina">
+      <div class="row between uni-3dh">
+        <span class="muted">${est === 'error' ? 'Modelo 3D de la línea UNITEC.' : 'Arrastrá para girar. Tocá el modelo y usá la rueda, o pellizcá, para acercar.'}</span>
+        <span class="row" style=${{ gap: 8 }}>
+          ${est === 'listo' ? html`<button class="btn" onClick=${() => visor.current.vistaGeneral()}>Vista general</button>` : null}
+          ${est !== 'error' ? original('Abrir el original ↗') : null}
+        </span>
+      </div>
+      <div class="uni-visor" ref=${caja}>
+        ${est !== 'error' ? html`<canvas ref=${canvas} role="img" aria-label="Modelo 3D de la línea UNITEC"></canvas>` : null}
+        ${est === 'cargando' ? html`<div class="empty">Cargando el modelo 3D…</div>` : null}
+        ${est === 'error' ? html`<div class="empty"><img src=${MINI_3D} alt="" width="224"/><span>El modelo 3D no se puede mostrar acá.</span>${original('Abrir el modelo 3D ↗', 'btn-acc')}</div>` : null}
+        ${est === 'listo' ? html`<div class="uni-zoom"><button class="btn" aria-label="Acercar" onClick=${() => visor.current.acercar(0.8)}>+</button><button class="btn" aria-label="Alejar" onClick=${() => visor.current.acercar(1.25)}>−</button></div>` : null}
+      </div>
+    <//></div>`;
+  }
+  // Acceso directo con miniatura (tarjeta del menú).
+  const Atajo3D = ({ onClick }) => html`<button class="uni-3d" onClick=${onClick}><img src=${MINI_3D} alt=""/><b>BOM de la máquina</b><i aria-hidden="true">→</i></button>`;
+
   /* ---------------- RESUMEN ---------------- */
-  function ResumenU({ uni, verT }) {
+  function ResumenU({ uni, verT, verBom }) {
     const ts = uni.temporadas || [], ult = actual(uni);
     if (!ts.length) return html`<div class="empty">No encontré hojas “UNITEC 25”, “UNITEC 26”… en la planilla Ingeniería GMP.</div>`;
     const segs = segsDe(ts.flatMap((t) => incl(t)));
@@ -8071,7 +8223,7 @@ window.crearModuloUnitec = function (G) {
     const mxP = Math.max(0, ...provs.flatMap((p) => ts.map((t) => pv[p][t.k] || 0)));
     return html`<div class="bento sec">
       ${ts.map((t) => { const u = incl(t), sc = u.filter((x) => !x.v).length, gs = (uni.gastos || {})[t.k], c = colorT(uni, t.k);
-        return html`<button key=${t.k} class=${'tile mod-card uni-t ' + (ts.length > 3 ? 's3' : 's4')} onClick=${() => verT(t.k)}>
+        return html`<button key=${t.k} class=${'tile mod-card uni-t ' + (ts.length > 2 ? 's3' : 's4')} onClick=${() => verT(t.k)}>
           <div class="glow" style=${{ '--gc': c }}></div>
           <div class="row between"><span class="lbl">Temporada ${t.anio}</span>${t === ult ? html`<span class="chip ok"><i></i>en curso</span>` : html`<span class="chip plain">cerrada</span>`}</div>
           <div class="disp" style=${{ fontSize: 34, fontWeight: 600, color: c, margin: '10px 0 4px' }}>${usd(totT(t))}</div>
@@ -8080,6 +8232,12 @@ window.crearModuloUnitec = function (G) {
           ${sc ? html`<span class="chip warn" style=${{ marginTop: 8 }}><i></i>${sc} incluido${sc === 1 ? '' : 's'} sin costo</span>` : null}
           <span class="mod-go" style=${{ marginTop: 10 }}>Ver temporada →</span>
         </button>`; })}
+      <button class=${'tile mod-card uni-t ' + (ts.length > 2 ? 's3' : 's4')} onClick=${verBom}>
+        <div class="glow" style=${{ '--gc': 'var(--aqua)' }}></div>
+        <span class="lbl">BOM de la máquina</span>
+        <img class="uni-mini" src=${MINI_3D} alt=""/>
+        <span class="mod-go" style=${{ marginTop: 'auto' }}>Ver modelo 3D →</span>
+      </button>
       <${Tile} c="s6" title="Presupuesto por rubro">
         <${Leyenda} items=${ts.map((t) => [t.anio, colorT(uni, t.k)])}/>
         <${Barras} max=${mxS} filas=${segs.map((s) => [segN(s), ts.map((t) => [segV(t, s), colorT(uni, t.k)])])}/>
@@ -8266,7 +8424,7 @@ window.crearModuloUnitec = function (G) {
     </div>`;
   }
 
-  return { armar, resumenHome, ResumenU, TemporadaU, CargaU, actual };
+  return { armar, resumenHome, ResumenU, TemporadaU, CargaU, BomU, Atajo3D, actual };
 };
 
 
@@ -9851,8 +10009,11 @@ window.crearModuloCambios = function (G) {
     return out;
   }
 
-  function ModCard({ icon, title, desc, stats, pct, extra, onClick, glow, c, go }) {
-    return html`<button class=${'tile mod-card ' + (c || 's6')} onClick=${onClick}>
+  function ModCard({ icon, title, desc, stats, pct, extra, onClick, glow, c, go, atajo, nombre }) {
+    // Con "atajo" la tarjeta lleva un segundo botón adentro: pasa a ser un div y el clic general lo toma "mod-tapa".
+    const E = atajo ? 'div' : 'button';
+    return html`<${E} class=${'tile mod-card ' + (atajo ? 'con-atajo ' : '') + (c || 's6')} onClick=${atajo ? null : onClick}>
+      ${atajo ? html`<button class="mod-tapa" aria-label=${'Entrar a ' + nombre} onClick=${onClick}></button>` : null}
       <div class="glow" style=${{ '--gc': glow }}></div>
       <div class="row between" style=${{ alignItems: 'flex-start' }}>
         <span class="mod-ico">${icon}</span>
@@ -9860,6 +10021,7 @@ window.crearModuloCambios = function (G) {
       </div>
       <h2 class="mod-t">${title}</h2>
       <p class="muted mod-desc">${desc}</p>
+      ${atajo || null}
       <div class="mod-pie">
       ${stats && stats.length ? html`<div class="mod-stats">
         ${stats.map(([l, v, c]) => html`<div key=${l}><div class="lbl">${l}</div><div class="disp" style=${{ fontSize: 30, fontWeight: 600, color: c || 'var(--fg)' }}>${v}</div></div>`)}
@@ -9868,7 +10030,7 @@ window.crearModuloCambios = function (G) {
       <div class="bar" style=${{ marginTop: 6 }}><i style=${{ width: pct + '%' }}></i></div>` : null}
       ${extra ? html`<div style=${{ marginTop: stats && stats.length ? 12 : 0 }}>${extra}</div>` : null}
       </div>
-    </button>`;
+    <//>`;
   }
 
   function Home({ wells, est, data, bombas, mants, grupos, mantsG, frio, mantsF, trab, uni, rod, goMod, openWell, openB }) {
@@ -9914,8 +10076,9 @@ window.crearModuloCambios = function (G) {
         stats=${[['Trabajos', tr.n], ['En curso', tr.curso, 'var(--amber)'], ['Costo ' + U.hoy().slice(0, 4), tr.pesosK(tr.costo)]]} pct=${null}
         extra=${html`<span class="row" style=${{ gap: 6 }}>${tr.provs.map(([p, r, n]) => html`<span key=${p} class=${'chip prov-' + (r === 'Eléctrico' ? 'el' : r === 'Mecánico' ? 'me' : 'ot')}>${p} · ${r.toLowerCase()} · ${n}</span>`)}</span>`}
         onClick=${() => goMod('trabajos')}/>` : null}
-      ${UN ? html`<${ModCard} c=${c} icon=${I.cash} title=${html`Presupuesto mantenimiento <span class="grad">UNITEC</span>`} glow="var(--lime)"
-        desc="Presupuesto de cada temporada de mantenimiento de la línea UNITEC, lo gastado en la temporada en curso y la carga de gastos."
+      ${UN ? html`<${ModCard} c=${c} icon=${I.cash} title=${html`Mantenimiento <span class="grad">UNITEC</span>`} nombre="Mantenimiento UNITEC" glow="var(--lime)"
+        desc=${un ? 'Presupuesto temporada ' + un.t.anio + ' · en curso' : 'Presupuesto por temporada'}
+        atajo=${html`<${UN.Atajo3D} onClick=${() => goMod('unitec', 'bom')}/>`}
         stats=${un ? [['Presupuesto ' + un.t.anio, 'USD ' + U.fmtN(Math.round(un.p), 0)], ['Gastado', 'USD ' + U.fmtN(Math.round(un.g), 0), 'var(--lime)'], ['Saldo', 'USD ' + U.fmtN(Math.round(un.p - un.g), 0), un.p - un.g < 0 ? 'var(--bad)' : 'var(--aqua)']] : []} pct=${null}
         extra=${un ? html`<div class="row between" style=${{ marginTop: 4 }}><span class="lbl">Ejecutado ${un.t.anio}</span><span class="mono" style=${{ fontWeight: 600 }}>${un.pct}%</span></div>
           <div class="bar" style=${{ marginTop: 6 }}><i style=${{ width: Math.min(100, un.pct) + '%' }}></i></div>
@@ -9955,7 +10118,7 @@ window.crearModuloCambios = function (G) {
     if (m === 'grupos' && GR) return { mod: 'grupos', tab: 'resumen', btab: 'resumen', gtab: GTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'trabajos' && TR) return { mod: 'trabajos', tab: 'resumen', btab: 'resumen', ttab: TTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'cambios' && CB) return { mod: 'cambios', tab: 'resumen', btab: 'resumen' };
-    if (m === 'unitec' && UN) return { mod: 'unitec', tab: 'resumen', btab: 'resumen', utab: /^(resumen|t\d{2})$/.test(t || '') ? t : 'resumen' };
+    if (m === 'unitec' && UN) return { mod: 'unitec', tab: 'resumen', btab: 'resumen', utab: /^(resumen|bom|t\d{2})$/.test(t || '') ? t : 'resumen' };
     if (m === 'produccion' && P) return { mod: 'produccion', tab: 'resumen', btab: 'resumen', ptab: PTABS.some((x) => x.id === t) ? t : 'evolucion' };
     if (m === 'compras' && C) return { mod: 'compras', tab: 'resumen', btab: 'resumen', ctab: CTABS.some((x) => x.id === t) ? t : 'resumen' };
     if (m === 'frio' && F) return { mod: 'frio', tab: 'resumen', btab: 'resumen', ftab: FTABS.some((x) => x.id === t) ? t : 'resumen' };
@@ -10388,6 +10551,7 @@ window.crearModuloCambios = function (G) {
     const logout = () => { borrarSesion(); setAdmin(null); toast('Sesión cerrada. Quedaste en modo lectura.'); };
 
     const UTABS = [{ id: 'resumen', n: '01', t: 'Resumen' }].concat((uni.temporadas || []).map((x, i) => ({ id: 't' + x.k, n: String(i + 2).padStart(2, '0'), t: 'Temp ' + x.k })));
+    UTABS.push({ id: 'bom', n: String(UTABS.length + 1).padStart(2, '0'), t: 'BOM de la máquina' });
     const tabs = mod === 'bombas' ? BTABS : mod === 'grupos' ? GTABS : mod === 'frio' ? FTABS : mod === 'compras' ? CTABS : mod === 'produccion' ? PTABS : mod === 'trabajos' ? TTABS : mod === 'unitec' ? UTABS : mod === 'cambios' ? CMTABS : TABS;
     const curTab = mod === 'bombas' ? btab : mod === 'grupos' ? gtab : mod === 'frio' ? ftab : mod === 'compras' ? ctab : mod === 'produccion' ? ptab : mod === 'trabajos' ? ttab : mod === 'unitec' ? utab : mod === 'cambios' ? 'historial' : tab;
     const setCur = mod === 'bombas' ? setBtab : mod === 'grupos' ? setGtab : mod === 'frio' ? setFtab : mod === 'compras' ? setCtab : mod === 'produccion' ? setPtab : mod === 'trabajos' ? setTtab : mod === 'unitec' ? setUtab : mod === 'cambios' ? (() => {}) : setTab;
@@ -10485,7 +10649,7 @@ window.crearModuloCambios = function (G) {
       : mod === 'compras' ? html`Compras del <span class="grad">área</span>`
       : mod === 'produccion' ? html`Producción · <span class="grad">Planta Cevil</span>`
       : mod === 'trabajos' ? html`Trabajos <span class="grad">electromecánicos</span>`
-      : mod === 'unitec' ? html`Presupuesto mantenimiento <span class="grad">UNITEC</span>`
+      : mod === 'unitec' ? html`Mantenimiento <span class="grad">UNITEC</span>`
       : mod === 'cambios' ? html`Registro de <span class="grad">cambios</span>`
       : html`Área de <span class="grad">Ingeniería Industrial</span>`;
     const sub = mod === 'pozos' ? html`${wells.length} pozos de <a href=${sheetUrl} target="_blank" rel="noopener">${sheetName} › POZOS DE AGUA</a>${vivo}`
@@ -10543,7 +10707,7 @@ window.crearModuloCambios = function (G) {
       <main key=${mod + '/' + curTab}>
         ${mod === 'compras' && compras.error ? html`<div class="aviso-err"><b>No se pudo leer la planilla de compras:</b> ${compras.error}. Se muestra la última copia guardada (${compras.al || 'sin fecha'}).
           <button class="btn btn-sm" onClick=${() => cargarCompras(true)}>Reintentar</button></div>` : null}
-        ${mod === 'inicio' ? html`<${Home} wells=${wells} est=${est} data=${data} bombas=${bombas} mants=${mants} grupos=${grupos} mantsG=${mantsG} frio=${frio} mantsF=${mantsF} trab=${trab} uni=${uni} rod=${rod} goMod=${setMod} openWell=${openWell} openB=${openB}/>` : null}
+        ${mod === 'inicio' ? html`<${Home} wells=${wells} est=${est} data=${data} bombas=${bombas} mants=${mants} grupos=${grupos} mantsG=${mantsG} frio=${frio} mantsF=${mantsF} trab=${trab} uni=${uni} rod=${rod} goMod=${(m, t) => { if (t) setUtab(t); setMod(m); }} openWell=${openWell} openB=${openB}/>` : null}
         ${mod === 'pozos' && tab === 'resumen' ? html`<${Resumen} wells=${wells} data=${data} est=${est} openWell=${openWell} pal=${pal}/>` : null}
         ${mod === 'pozos' && tab === 'ficha' ? html`<${Ficha} canEdit=${canEdit} wells=${wells} sel=${selW} setSel=${setSel} data=${data} est=${est} mutate=${mutate} pal=${pal} onPdf=${onPdf} toast=${toast} bombaDe=${bombaDe} goBomba=${openB}/>` : null}
         ${mod === 'pozos' && tab === 'mapa' ? html`<${Mapa} wells=${wells} sel=${selW} setSel=${setSel} est=${est} goFicha=${openWell} pal=${pal}/>` : null}
@@ -10559,8 +10723,9 @@ window.crearModuloCambios = function (G) {
         ${mod === 'trabajos' && ttab === 'lista' ? html`<${TR.ListaT} data=${trab} filtro=${filtroT} canEdit=${canEdit} conectado=${store.mode === 'sheets'} subirOT=${subirOT} quitarOT=${quitarOT} toast=${toast}/>` : null}
         ${mod === 'unitec' && uni.error ? html`<div class="aviso-err"><b>No se pudo leer el presupuesto UNITEC:</b> ${uni.error}.${(uni.temporadas || []).length ? ' Se muestra la última copia guardada (' + (uni.al || 'sin fecha') + ').' : ''} <button class="btn btn-sm" onClick=${() => cargarUni(true)}>Reintentar</button></div>` : null}
         ${mod === 'unitec' && !uni.error && uni.aviso ? html`<div class="aviso-err"><b>Aviso:</b> ${uni.aviso}.</div>` : null}
-        ${mod === 'unitec' && UN && utab === 'resumen' ? html`<${UN.ResumenU} uni=${uni} verT=${(k) => setUtab('t' + k)}/>` : null}
-        ${mod === 'unitec' && UN && utab !== 'resumen' ? html`<${UN.TemporadaU} key=${utab} uni=${uni} k=${utab.slice(1)} canEdit=${!!admin} conectado=${store.mode === 'sheets' && !!uni.escritura} onCargar=${() => setCargaU(true)} onBorrar=${borrarGastoU}/>` : null}
+        ${mod === 'unitec' && UN && utab === 'resumen' ? html`<${UN.ResumenU} uni=${uni} verT=${(k) => setUtab('t' + k)} verBom=${() => setUtab('bom')}/>` : null}
+        ${mod === 'unitec' && UN && utab === 'bom' ? html`<${UN.BomU}/>` : null}
+        ${mod === 'unitec' && UN && utab !== 'resumen' && utab !== 'bom' ? html`<${UN.TemporadaU} key=${utab} uni=${uni} k=${utab.slice(1)} canEdit=${!!admin} conectado=${store.mode === 'sheets' && !!uni.escritura} onCargar=${() => setCargaU(true)} onBorrar=${borrarGastoU}/>` : null}
         ${mod === 'cambios' && cmb.error ? html`<div class="aviso-err"><b>No se pudo leer el registro de cambios:</b> ${cmb.error}.${cmb.cambios && cmb.cambios.length ? ' Se muestra la última copia guardada.' : ''} Para tenerlo hay que pegar el Code.gs nuevo, correr setup y publicar una nueva versión. <button class="btn btn-sm" onClick=${() => cargarCambios(true)}>Reintentar</button></div>` : null}
         ${mod === 'cambios' && CB ? html`<${CB.CambiosV} data=${cmb}/>` : null}
         ${mod === 'produccion' && prod.error ? html`<div class="aviso-err"><b>No se pudo leer la hoja de producción:</b> ${prod.error}. Se muestra la última copia guardada (${prod.al || 'sin fecha'}).
