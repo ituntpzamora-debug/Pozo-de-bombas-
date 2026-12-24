@@ -536,11 +536,37 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;mi
 .mod-tapa{position:absolute;inset:0;z-index:1;border:0;padding:0;background:none;border-radius:inherit;cursor:pointer}
 .uni-mini{display:block;width:100%;height:96px;object-fit:contain;margin:8px 0 4px}
 .uni-3dh{gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.uni-3db{gap:8px;flex-wrap:wrap;margin-bottom:10px}.uni-3db .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.uni-3dg{display:grid;gap:12px}.uni-3dg.con-panel{grid-template-columns:minmax(0,1fr) 290px}
 .uni-visor{position:relative;height:72vh;min-height:380px;border-radius:16px;border:1px solid var(--stroke);background:var(--inset);overflow:hidden}
 .uni-visor canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.uni-visor canvas:active{cursor:grabbing}
 .uni-visor .empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px}
 .uni-zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
-@media(max-width:600px){.uni-visor{height:44vh;min-height:300px}}
+.uni-rot{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.uni-rot span{position:absolute;transform:translate(-50%,-130%);padding:2px 6px;border-radius:6px;background:var(--bg);border:1px solid var(--stroke2);color:var(--fg);font:600 10.5px/1.3 var(--f-mono);white-space:nowrap}
+.uni-pieza{position:absolute;left:12px;top:12px;max-width:min(320px,calc(100% - 24px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;border:1px solid var(--stroke2);background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:13.5px;line-height:1.35}
+.uni-panel{display:flex;flex-direction:column;gap:10px;min-height:0;height:72vh;min-height:380px}
+.uni-3db{justify-content:space-between}.uni-seg{gap:6px;flex-wrap:wrap}
+.uni-panel .tg{color:var(--fg);font-family:inherit}.uni-panel .tg.on{color:var(--accent)}
+.uni-op{flex:none;padding:4px}.uni-op .row{gap:5px;flex-wrap:wrap;margin-top:6px}
+.uni-det{flex:none;border-top:1px solid var(--stroke);padding:6px 4px}.uni-det summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:4px 0}.uni-det .inp{width:100%;margin:6px 0}
+.uni-pz{display:flex;align-items:center;border-radius:8px;content-visibility:auto;contain-intrinsic-size:auto 34px}.uni-pz.on{background:var(--accent-soft)}.uni-pz.off{opacity:.5}
+.uni-pz button{border:0;background:none;color:var(--fg);font:inherit;font-size:12.5px;line-height:1.35;text-align:left;padding:6px;cursor:pointer;flex:1;min-width:0}.uni-pz button.lbl{flex:none;color:var(--muted);font-size:10.5px}.uni-pz button:hover{color:var(--accent)}
+.uni-pz i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+.uni-filas>.note{margin:4px;flex:none}
+.uni-sigue{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);padding:11px 20px;font-size:14px;box-shadow:var(--shadow)}.uni-sigue:active{transform:translateX(-50%)}
+.uni-tiempo{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:14px;border:1px solid var(--stroke2);background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:12.5px}
+.uni-tiempo .mono{white-space:nowrap}.uni-tiempo input{flex:1;min-width:60px;accent-color:var(--accent);cursor:pointer}
+.uni-filas{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding-right:4px}
+.uni-fila{flex:none;border-radius:12px;border:1px solid transparent}.uni-fila.on{background:var(--inset);border-color:var(--stroke2)}
+.uni-fila button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:12px;background:none;color:var(--fg);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}.uni-fila button:hover{background:var(--hover)}
+.uni-fila i{flex:none;width:10px;height:10px;border-radius:3px}.uni-fila span:not(.lbl){flex:1;min-width:0}.uni-fila .lbl{flex:none}.uni-fila .note{margin:0;padding:0 10px 10px 29px}
+.uni-mov{flex:none;display:block;padding:7px 4px;font-size:13px}.uni-mov input{width:100%;margin:6px 0 0;accent-color:var(--accent);cursor:pointer}
+.uni-3dt:fullscreen{background:var(--bg);padding:14px;display:flex;flex-direction:column}.uni-3dt:fullscreen .uni-3dg{flex:1;min-height:0}
+.uni-3dt:fullscreen .uni-visor,.uni-3dt:fullscreen .uni-panel{height:100%;min-height:0}
+@media(max-width:860px){.uni-3dg.con-panel{grid-template-columns:minmax(0,1fr)}.uni-visor{height:46vh;min-height:300px}.uni-panel{height:auto;min-height:0}.uni-filas{max-height:46vh}
+  .uni-tiempo{gap:7px;padding:6px 8px}.uni-tiempo .larga{display:none}
+  .uni-3dt:fullscreen .uni-3dg{grid-template-rows:minmax(0,1fr) 34vh}}
 .hbar-t{flex:1;height:10px;border-radius:6px;background:var(--inset);overflow:hidden;display:block}
 .hbar-t i{display:block;height:100%;border-radius:6px;min-width:2px}
 .hbar-t i.ok{background:var(--ok)}.hbar-t i.lime{background:var(--lime)}.hbar-t i.warn{background:var(--amber)}.hbar-t i.bad{background:var(--bad)}
@@ -8079,8 +8105,8 @@ window.crearModuloUnitec = function (G) {
   const Leyenda = ({ items }) => html`<div class="row uni-ley">${items.map(([n, c]) => html`<span key=${n}><i style=${{ background: c }}></i>${n}</span>`)}</div>`;
 
   /* ---------------- BOM DE LA MÁQUINA (modelo 3D) ----------------
-     claude.ai no deja mostrar su página adentro de otra: acá se dibuja una copia del modelo (assets/unitec-3d.js).
-     El dibujo y el modelo se descargan recién al abrir la pestaña. */
+     claude.ai no deja mostrar su página adentro de otra: js/visor-3d.js dibuja
+     una copia del modelo (assets/unitec-3d.js). Se descarga recién al abrir la pestaña. */
   const URL_3D = 'https://claude.ai/artifact/4eCPxtvwNZ6aSaLDCuAzPt';
   const MINI_3D = 'assets/unitec-mini.webp';
   const pedidos = {};
@@ -8091,120 +8117,155 @@ window.crearModuloUnitec = function (G) {
     document.head.appendChild(e);
   }));
 
-  // Dibuja el modelo en el canvas. Solo redibuja cuando algo cambia (no gasta batería si está quieto).
-  function montarVisor(caja, canvas) {
-    const T = window.THREE, M = window.UNITEC_3D;
-    const rend = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    const esc = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 10, 200000);
-    cam.up.set(0, 0, 1);
-    const cielo = new T.HemisphereLight(0xffffff, 0x8a9094, 2.2); cielo.position.set(0, 0, 1); esc.add(cielo);
-    const sol = new T.DirectionalLight(0xffffff, 2.2); esc.add(sol, sol.target);
-
-    const txt = atob(M.bin), b = new Uint8Array(txt.length);
-    for (let i = 0; i < txt.length; i++) b[i] = txt.charCodeAt(i);
-    // Cada forma: [inicio, vértices, índices, mínimo (mm), paso (mm)] → posiciones de 16 bits, índices y normales de 8 bits.
-    const geos = M.formas.map(([o, nv, ni, min, paso]) => {
-      const q = new Uint16Array(b.buffer, o, nv * 3), pos = new Float32Array(nv * 3);
-      for (let i = 0; i < pos.length; i++) pos[i] = min[i % 3] + q[i] * paso;
-      const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new T.BufferAttribute(new Int8Array(b.buffer, o + nv * 6 + ni * 2, nv * 3), 3, true));
-      g.setIndex(new T.BufferAttribute(new Uint16Array(b.buffer, o + nv * 6, ni), 1));
-      return g;
-    });
-    const mats = {}, caja3 = new T.Box3(), esquinas = [];
-    M.piezas.forEach(([f, color, m]) => {
-      const mat = mats[color] || (mats[color] = new T.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, side: T.DoubleSide }));
-      const p = new T.Mesh(geos[f], mat);
-      p.matrixAutoUpdate = false; p.matrix.fromArray(m);
-      esc.add(p);
-      const bb = new T.Box3().setFromObject(p); caja3.union(bb);
-      for (let i = 0; i < 8; i++) esquinas.push(new T.Vector3(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z));
-    });
-    const centro = caja3.getCenter(new T.Vector3()), largo = caja3.getSize(new T.Vector3()).length();
-    sol.position.copy(centro).add(new T.Vector3(-0.5, -1, 1.4).multiplyScalar(largo)); sol.target.position.copy(centro);
-    cam.near = largo / 500; cam.far = largo * 12;
-
-    const ctl = new T.OrbitControls(cam, canvas);
-    ctl.minDistance = largo / 60; ctl.maxDistance = largo * 5;
-    ctl.enableZoom = false;                                    // la rueda recién acerca después de tocar el modelo, para no trabar la página
-    const activar = () => { ctl.enableZoom = true; }, soltar = () => { ctl.enableZoom = false; };
-    canvas.addEventListener('pointerdown', activar, true);
-    caja.addEventListener('pointerleave', soltar);
-
-    let pend = 0;
-    const dibujar = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; rend.render(esc, cam); }); };
-    ctl.addEventListener('change', dibujar);
-    // Vista general: centrada en lo que se ve y a la distancia justa para que entre toda la máquina.
-    const dir = new T.Vector3(-0.55, -1, 0.62).normalize();
-    const vistaGeneral = () => {
-      cam.position.copy(centro).add(dir); cam.lookAt(centro); cam.updateMatrixWorld();
-      const x = new T.Vector3(), y = new T.Vector3(), z = new T.Vector3(); cam.matrixWorld.extractBasis(x, y, z);
-      const tv = Math.tan((cam.fov * Math.PI) / 360), th = tv * cam.aspect, meta = centro.clone();
-      let d = largo;
-      for (let n = 0; n < 6; n++) {
-        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;   // qué parte de la pantalla ocupa (de -1 a 1)
-        esquinas.forEach((e) => {
-          const v = e.clone().sub(meta), f = d - v.dot(z), px = v.dot(x) / f / th, py = v.dot(y) / f / tv;
-          x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-        });
-        meta.addScaledVector(x, ((x0 + x1) / 2) * d * th).addScaledVector(y, ((y0 + y1) / 2) * d * tv);
-        d *= Math.max(x1 - x0, y1 - y0) / 2 / 0.92;
-      }
-      cam.position.copy(meta).addScaledVector(dir, d);
-      ctl.target.copy(meta); ctl.update(); dibujar();
-    };
-    const acercar = (k) => {
-      const v = cam.position.clone().sub(ctl.target);
-      v.setLength(Math.min(ctl.maxDistance, Math.max(ctl.minDistance, v.length() * k)));
-      cam.position.copy(ctl.target).add(v); ctl.update(); dibujar();
-    };
-    let tocado = false;
-    ctl.addEventListener('start', () => { tocado = true; });
-    const medir = () => {
-      const w = caja.clientWidth, h = caja.clientHeight; if (!w || !h) return;
-      rend.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
-      if (tocado) dibujar(); else vistaGeneral();
-    };
-    const ro = new ResizeObserver(medir); ro.observe(caja); medir();
-    return {
-      vistaGeneral: () => { tocado = false; vistaGeneral(); }, acercar: (k) => { tocado = true; acercar(k); },
-      cerrar: () => {
-        cancelAnimationFrame(pend); ro.disconnect(); ctl.dispose();
-        canvas.removeEventListener('pointerdown', activar, true); caja.removeEventListener('pointerleave', soltar);
-        geos.forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose());
-        rend.dispose(); rend.forceContextLoss();
-      },
-    };
-  }
-
+  const LISTAS_3D = [['modelo', 'Modelo'], ['sim', 'Simulación'], ['grupos', 'Partes'], ['motores', 'Motores'], ['etapas', 'Etapas']];
+  const VISTAS_3D = [['home', 'General'], ['front', 'Frente'], ['back', 'Atrás'], ['left', 'Izquierda'], ['right', 'Derecha'], ['top', 'Arriba'], ['bottom', 'Abajo']];
+  const ASPECTOS_3D = [['estandar', 'Estándar'], ['realista', 'Realista'], ['piezas', 'Por pieza']];
   function BomU() {
-    const caja = useRef(null), canvas = useRef(null), visor = useRef(null);
+    const todo = useRef(null), caja = useRef(null), canvas = useRef(null), capa = useRef(null), visor = useRef(null);
     const [est, setEst] = useState('cargando');                // cargando · listo · error
+    const [lista, setLista] = useState('modelo');
+    const [fila, setFila] = useState(null);                    // parte, grupo de motores o etapa elegida
+    const [pieza, setPieza] = useState(null);                  // pieza tocada
+    const [ocultas, setOcultas] = useState([]);
+    const [aspecto, setAspecto] = useState('estandar');
+    const [transp, setTransp] = useState(false);
+    const [desp, setDesp] = useState(0);
+    const [corte, setCorte] = useState(null);                  // { eje, en } con "en" de 0 a 1
+    const [movs, setMovs] = useState([]);
+    const [paso, setPaso] = useState(0);                       // pasos del desarme (Etapas)
+    const [medida, setMedida] = useState(null);                // null: no se está midiendo
+    const [busca, setBusca] = useState('');
+    const [escena, setEscena] = useState(0);
+    const [sim, setSim] = useState(null);                      // { t, dura, corriendo, botones, fin }
+    const [llena, setLlena] = useState(false);
+    const M = est === 'listo' ? window.UNITEC_3D : null;
+    const filas = M && ['grupos', 'motores', 'etapas'].includes(lista) ? M[lista] : null;
+    const sel = filas && fila != null ? filas[fila] : null;
+    const pinta = useMemo(() => {                              // colores de la lista abierta: lo que no está en ella queda pálido
+      if (!filas) return null;
+      const o = {}; filas.forEach((g) => { if (g.c) g.p.forEach((id) => { o[id] = g.c; }); });
+      return o;
+    }, [filas]);
+
     useEffect(() => {
       let vivo = true;
-      Promise.all([cargarJS('js/three.min.js'), cargarJS('assets/unitec-3d.js')]).then(() => {
+      Promise.all([cargarJS('js/three.min.js?v=2'), cargarJS('js/visor-3d.js?v=2'), cargarJS('assets/unitec-3d.js?v=2')]).then(() => {
         if (!vivo) return;
-        visor.current = montarVisor(caja.current, canvas.current);
+        visor.current = window.crearVisor3D({ caja: caja.current, canvas: canvas.current, capa: capa.current, alTocar: setPieza, alMedir: (m) => setMedida((x) => (x ? m : x)), alSimular: setSim });
+        setMovs(window.UNITEC_3D.movs.map((m) => m.v0));
         setEst('listo');
       }).catch((err) => { console.warn('Modelo 3D:', err); if (vivo) setEst('error'); });
-      return () => { vivo = false; if (visor.current) { visor.current.cerrar(); visor.current = null; } };
+      const f = () => setLlena(!!document.fullscreenElement);
+      document.addEventListener('fullscreenchange', f);
+      return () => { vivo = false; document.removeEventListener('fullscreenchange', f); if (visor.current) { visor.current.cerrar(); visor.current = null; } };
     }, []);
-    const original = (txt, cls) => html`<a class=${'btn ' + (cls || '')} href=${URL_3D} target="_blank" rel="noopener">${txt}</a>`;
+    const midiendo = !!medida;
+    useEffect(() => {
+      if (M) visor.current.poner({ aspecto, firmes: sel ? sel.p : null, pinta, marca: pieza, transparente: transp, despiece: desp, movs, ocultas, corte, midiendo, paso: lista === 'etapas' ? paso : 0, escena: lista === 'sim' ? escena : null });
+    }, [M, aspecto, sel, pinta, pieza, transp, desp, movs, ocultas, corte, midiendo, paso, lista, escena]);
+    // Carteles: TAG de los motores, nombre de la parte elegida o sector que se está desarmando.
+    useEffect(() => {
+      if (!M) return;
+      const v = visor.current;
+      if (desp || lista === 'sim' || lista === 'modelo') v.rotular(null);
+      else if (lista === 'etapas' && paso) v.rotular(M.pasos.filter((p, k) => paso > k && paso < k + 1.5).map((p) => [p.t, p.at]));
+      else if (sel) v.rotular(sel.m || [[sel.n, v.centroDe(sel.p)]]);
+      else v.rotular(null);
+    }, [M, sel, desp, lista, paso]);
+
+    const elegir = (i) => { const x = i === fila ? null : i; setFila(x); setPieza(null); if (lista === 'etapas') setPaso(0); if (x == null) visor.current.vista('home'); else visor.current.enfocar(filas[x].p); };
+    const cambiarLista = (k) => {
+      if (k === lista) return;
+      const venia = lista === 'sim'; setLista(k); setFila(null); setPieza(null); setPaso(0); setMedida(null);
+      if (k === 'sim') { setDesp(0); setCorte(null); }
+      if (venia || fila != null) setTimeout(() => { if (visor.current) visor.current.vista('home'); }, 60);
+    };
+    const reiniciar = () => {
+      setFila(null); setPieza(null); setOcultas([]); setTransp(false); setDesp(0); setCorte(null); setPaso(0); setMedida(null); setMovs(M.movs.map((m) => m.v0));
+      setTimeout(() => { if (visor.current) visor.current.vista('home'); }, 60);   // cuando las piezas ya volvieron a su lugar
+    };
+    const pantalla = () => { const p = document.fullscreenElement ? document.exitFullscreen() : todo.current.requestFullscreen(); if (p && p.catch) p.catch(() => {}); };
+    const alternar = (i) => setOcultas(ocultas.includes(i) ? ocultas.filter((x) => x !== i) : ocultas.concat(i));
+    const datos = M && pieza != null && lista !== 'sim' ? { n: M.piezas[pieza][4], kg: M.piezas[pieza][5], g: M.grupos.find((g) => g.p.includes(M.piezas[pieza][3])) } : null;
+    const original = (t, cls) => html`<a class=${'btn ' + (cls || '')} href=${URL_3D} target="_blank" rel="noopener">${t}</a>`;
+    const barra = (l, v, txtV, max, f, step) => html`<label class="uni-mov"><span class="row between"><span>${l}</span><span class="mono">${txtV}</span></span>
+      <input type="range" min="0" max=${max} step=${step || 1} value=${v} onInput=${(e) => f(Number(e.target.value))}/></label>`;
+    const opciones = (l, xs, v, f) => html`<div class="uni-op"><span class="lbl">${l}</span><div class="row">${xs.map(([k, t]) => html`<button key=${k} class=${'tg' + (v === k ? ' on' : '')} aria-pressed=${v === k} onClick=${() => f(k)}>${t}</button>`)}</div></div>`;
+    const mm = (v) => U.fmtN(Math.round(v), 0) + ' mm';
+    const q = nrm(busca), halladas = M ? M.piezas.map((p, i) => [i, p[4]]).filter(([, n]) => !q || nrm(n).includes(q)) : [];
+
+    const panelModelo = () => html`
+      ${opciones('Vista', VISTAS_3D, null, (k) => visor.current.vista(k))}
+      ${opciones('Aspecto', ASPECTOS_3D, aspecto, setAspecto)}
+      ${barra('Despiece', desp, desp + '%', 100, setDesp)}
+      ${opciones('Corte', [['', 'Sin corte'], ['x', 'A lo largo'], ['y', 'A lo ancho'], ['z', 'En altura']], corte ? corte.eje : '', (k) => setCorte(k ? { eje: k, en: 0.5 } : null))}
+      ${corte ? barra('Posición del corte', corte.en * 100, Math.round(corte.en * 100) + '%', 100, (v) => setCorte({ eje: corte.eje, en: v / 100 })) : null}
+      <details class="uni-det"><summary>Mecanismos</summary>
+        ${M.movs.map((m, i) => html`<${React.Fragment} key=${m.n}>${barra(m.n, movs[i], Math.round(movs[i]) + (m.u === '°' ? '°' : ' ' + m.u), m.max, (v) => setMovs(movs.map((x, j) => (j === i ? v : x))))}<//>`)}
+      </details>
+      <details class="uni-det"><summary>Piezas (${M.piezas.length})</summary>
+        <input class="inp" placeholder="Buscar pieza o TAG" aria-label="Buscar pieza o TAG" value=${busca} onInput=${(e) => setBusca(e.target.value)}/>
+        ${halladas.map(([i, n]) => html`<div key=${i} class=${'uni-pz' + (pieza === i ? ' on' : '') + (ocultas.includes(i) ? ' off' : '')}>
+          <button onClick=${() => { setPieza(i); visor.current.enfocar([i]); }}><i style=${{ background: M.piezas[i][1] }}></i>${n}</button>
+          <button class="lbl" aria-label=${(ocultas.includes(i) ? 'Mostrar ' : 'Ocultar ') + n} onClick=${() => alternar(i)}>${ocultas.includes(i) ? 'mostrar' : 'ocultar'}</button></div>`)}
+        ${!halladas.length ? html`<div class="note">No hay piezas con ese nombre.</div>` : null}
+      </details>`;
+    const panelSim = () => html`
+      ${M.sim.escenas.map((e, i) => html`<div key=${i} class=${'uni-fila' + (escena === i ? ' on' : '')}><button aria-pressed=${escena === i} onClick=${() => setEscena(i)}><span>${e.n}</span><span class="lbl">${U.fmtN(e.dura, 0)} s</span></button></div>`)}
+      <p class="note">Simulación ilustrativa del modelo: muestra el recorrido, no calcula caudales ni tiempos reales. Mové la cámara cuando quieras; con “Seguir la escena” vuelve sola.</p>`;
+    const panelFilas = () => html`
+      ${lista === 'etapas' ? html`${barra('Desarme', paso, paso + ' de ' + M.pasos.length + ' pasos', M.pasos.length, (v) => { setPaso(v); setFila(null); }, 0.25)}
+        <p class="note">Sube cada sector en el orden de desarme del plan. El montaje va en orden inverso.</p>` : null}
+      ${filas.map((g, i) => html`<div key=${lista + i} class=${'uni-fila' + (fila === i ? ' on' : '')}>
+        <button aria-expanded=${fila === i} onClick=${() => elegir(i)}>${g.c ? html`<i style=${{ background: g.c }}></i>` : null}<span>${g.n}</span><span class="lbl">${g.v}</span></button>
+        ${fila === i ? html`<p class="note">${g.nota}</p>` : null}
+      </div>`)}
+      ${lista === 'motores' ? html`<p class="note">Faltan VOL-M2.6 a M2.8, opcionales y fuera del tramo dibujado.</p>` : null}`;
+    const S = visor.current && visor.current.sim;
+    const sigBoton = sim && !sim.corriendo && !sim.fin ? sim.botones.find((x) => Math.abs(x.t - sim.t) < 0.01) : null;
+
     return html`<div class="bento sec"><${Tile} c="s12 static" title="BOM de la máquina">
       <div class="row between uni-3dh">
-        <span class="muted">${est === 'error' ? 'Modelo 3D de la línea UNITEC.' : 'Arrastrá para girar. Tocá el modelo y usá la rueda, o pellizcá, para acercar.'}</span>
-        <span class="row" style=${{ gap: 8 }}>
-          ${est === 'listo' ? html`<button class="btn" onClick=${() => visor.current.vistaGeneral()}>Vista general</button>` : null}
-          ${est !== 'error' ? original('Abrir el original ↗') : null}
-        </span>
+        <span class="muted">${est === 'error' ? 'Modelo 3D de la línea UNITEC.' : 'Arrastrá para girar, usá la rueda o pellizcá para acercar, y el botón derecho o dos dedos para desplazar. Tocá una pieza para ver qué es.'}</span>
+        ${est !== 'error' ? original('Abrir el original ↗') : null}
       </div>
-      <div class="uni-visor" ref=${caja}>
-        ${est !== 'error' ? html`<canvas ref=${canvas} role="img" aria-label="Modelo 3D de la línea UNITEC"></canvas>` : null}
-        ${est === 'cargando' ? html`<div class="empty">Cargando el modelo 3D…</div>` : null}
-        ${est === 'error' ? html`<div class="empty"><img src=${MINI_3D} alt="" width="224"/><span>El modelo 3D no se puede mostrar acá.</span>${original('Abrir el modelo 3D ↗', 'btn-acc')}</div>` : null}
-        ${est === 'listo' ? html`<div class="uni-zoom"><button class="btn" aria-label="Acercar" onClick=${() => visor.current.acercar(0.8)}>+</button><button class="btn" aria-label="Alejar" onClick=${() => visor.current.acercar(1.25)}>−</button></div>` : null}
+      <div class="uni-3dt" ref=${todo}>
+        ${M ? html`<div class="row uni-3db">
+          <span class="row uni-seg">${LISTAS_3D.map(([k, t]) => html`<button key=${k} class=${'btn' + (lista === k ? ' on' : '')} aria-pressed=${lista === k} onClick=${() => cambiarLista(k)}>${t}</button>`)}</span>
+          <span class="row" style=${{ gap: 8, flexWrap: 'wrap' }}>
+            ${lista !== 'sim' ? html`<button class="btn" onClick=${reiniciar}>Vista general</button>
+              <button class=${'btn' + (transp ? ' on' : '')} aria-pressed=${transp} onClick=${() => setTransp(!transp)}>Transparente</button>
+              <button class=${'btn' + (desp ? ' on' : '')} aria-pressed=${!!desp} onClick=${() => { setDesp(desp ? 0 : 50); setTimeout(() => { if (visor.current) visor.current.vista('home'); }, 60); }}>Despiece</button>
+              <button class=${'btn' + (medida ? ' on' : '')} aria-pressed=${midiendo} onClick=${() => { setPieza(null); setMedida(medida ? null : { puntos: 0 }); }}>Medir</button>
+              ${ocultas.length ? html`<button class="btn" onClick=${() => setOcultas([])}>Mostrar ocultas (${ocultas.length})</button>` : null}` : null}
+            ${document.fullscreenEnabled ? html`<button class="btn" onClick=${pantalla}>${llena ? 'Salir de pantalla completa' : 'Pantalla completa'}</button>` : null}
+          </span>
+        </div>` : null}
+        <div class=${'uni-3dg' + (M ? ' con-panel' : '')}>
+          <div class="uni-visor" ref=${caja}>
+            ${est !== 'error' ? html`<canvas ref=${canvas} role="img" aria-label="Modelo 3D de la línea UNITEC"></canvas>` : null}
+            <div class="uni-rot" ref=${capa} aria-hidden="true"></div>
+            ${est === 'cargando' ? html`<div class="empty">Cargando el modelo 3D…</div>` : null}
+            ${est === 'error' ? html`<div class="empty"><img src=${MINI_3D} alt="" width="224"/><span>El modelo 3D no se puede mostrar acá.</span>${original('Abrir el modelo 3D ↗', 'btn-acc')}</div>` : null}
+            ${medida && M ? html`<div class="uni-pieza"><b>${medida.d != null ? mm(medida.d) : medida.puntos ? 'Tocá el segundo punto' : 'Tocá el primer punto'}</b>
+              ${medida.d != null ? html`<span class="lbl">largo ${mm(medida.x)} · ancho ${mm(medida.y)} · alto ${mm(medida.z)}</span>` : null}</div>` : null}
+            ${datos ? html`<div class="uni-pieza"><b>${datos.n}</b><span class="lbl">${datos.g ? datos.g.n + ' · manual ' + datos.g.v + ' · ' : ''}${U.fmtN(datos.kg, 1)} kg estimados</span>
+              <span class="row" style=${{ gap: 6, flexWrap: 'wrap' }}>
+                <button class="btn btn-sm" onClick=${() => visor.current.enfocar([pieza])}>Acercar</button>
+                <button class="btn btn-sm" onClick=${() => { setOcultas(M.piezas.map((_, i) => i).filter((i) => i !== pieza)); setPieza(null); visor.current.enfocar([pieza]); }}>Solo esta</button>
+                <button class="btn btn-sm" onClick=${() => { alternar(pieza); setPieza(null); }}>Ocultar</button>
+                <button class="btn btn-sm" onClick=${() => setPieza(null)}>Cerrar</button>
+              </span></div>` : null}
+            ${sigBoton ? html`<button class="btn btn-acc uni-sigue" onClick=${() => S.boton(sigBoton.t)}>▶ ${sigBoton.n}</button>` : null}
+            ${sim && lista === 'sim' ? html`<div class="uni-tiempo">
+              <button class="btn btn-sm" aria-label=${sim.corriendo ? 'Pausar' : 'Reproducir'} onClick=${() => (sim.corriendo ? S.pausar() : S.seguir())}>${sim.corriendo ? '❚❚' : sim.fin ? '↻' : '▶'}</button>
+              <input type="range" aria-label="Momento de la simulación" min="0" max=${sim.dura} step="0.05" value=${sim.t} onInput=${(e) => S.ir(Number(e.target.value))}/>
+              <span class="mono">${U.fmtN(sim.t, 1)} s</span>
+              <button class="btn btn-sm" onClick=${() => visor.current.vista()}>Seguir<span class="larga"> la escena</span></button></div>` : null}
+            ${M && lista !== 'sim' ? html`<div class="uni-zoom"><button class="btn" aria-label="Acercar" onClick=${() => visor.current.acercar(0.8)}>+</button><button class="btn" aria-label="Alejar" onClick=${() => visor.current.acercar(1.25)}>−</button></div>` : null}
+          </div>
+          ${M ? html`<div class="uni-panel"><div class="uni-filas">${lista === 'modelo' ? panelModelo() : lista === 'sim' ? panelSim() : panelFilas()}</div></div>` : null}
+        </div>
       </div>
     <//></div>`;
   }
